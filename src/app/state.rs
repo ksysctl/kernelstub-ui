@@ -1,7 +1,7 @@
 use super::Message;
 use crate::apply::{Backup, Kernelstub, Outcome};
 use crate::boot::{BootOptions, split};
-use crate::edit::{check_new, put_back};
+use crate::edit::{Conflict, check_new, conflicts, put_back};
 
 /// What the window shows, without any drawing.
 #[derive(Debug)]
@@ -10,6 +10,10 @@ pub struct State {
     pub backups: Vec<Backup>,
     /// The saved options with the user's pending changes.
     pub wanted: Vec<String>,
+    /// Conflicts in `wanted`. They stay the same during a drag, so the rows do not jump.
+    pub conflicts: Vec<Conflict>,
+    /// Position in `wanted` of the option being dragged.
+    pub dragging: Option<usize>,
     pub input: String,
     pub notice: Option<String>,
     /// What kernelstub printed during the last change.
@@ -39,6 +43,8 @@ impl State {
             boot,
             backups,
             wanted: Vec::new(),
+            conflicts: Vec::new(),
+            dragging: None,
             input: String::new(),
             notice: None,
             log: String::new(),
@@ -49,6 +55,7 @@ impl State {
             deleting: Vec::new(),
         };
         state.wanted = state.saved();
+        state.conflicts = conflicts(&state.wanted);
         state
     }
 
@@ -78,9 +85,17 @@ impl State {
         if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(_)) {
             return None;
         }
-        if !matches!(message, Message::ShowDetails(_) | Message::ExpandDetails(_)) {
+        if !matches!(
+            message,
+            Message::ShowDetails(_)
+                | Message::ExpandDetails(_)
+                | Message::Drag(_)
+                | Message::DragOver(_)
+        ) {
             self.notice = None;
         }
+        // Anything else ends a drag, as it may change the positions.
+        let dragging = self.dragging.take();
         match message {
             Message::Reload | Message::Discard => self.reload(),
             Message::Input(input) => self.input = input,
@@ -89,6 +104,16 @@ impl State {
             Message::PutBack(option) => {
                 self.wanted = put_back(&option, &self.saved(), &self.wanted);
             }
+            Message::Drag(position) => self.dragging = Some(position),
+            Message::DragOver(position) => {
+                if let Some(from) = dragging {
+                    let option = self.wanted.remove(from);
+                    self.wanted.insert(position, option);
+                    self.dragging = Some(position);
+                }
+            }
+            Message::Drop => {}
+            Message::Fix(options) => self.wanted = options,
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
@@ -112,6 +137,9 @@ impl State {
             }
             Message::Deleted(Ok(backups)) => self.backups = backups,
             Message::Deleted(Err(reason)) => self.notice = Some(reason),
+        }
+        if self.dragging.is_none() {
+            self.conflicts = conflicts(&self.wanted);
         }
         None
     }

@@ -167,3 +167,55 @@ fn deleting_backups_keeps_pending_changes() {
     assert_eq!(state.notice.as_deref(), Some("No permission."));
     assert_eq!(state.backups.len(), 1);
 }
+
+#[test]
+fn dragging_changes_the_order() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Drag(0));
+    state.update(Message::DragOver(1));
+    // The window may report the same position twice.
+    state.update(Message::DragOver(1));
+    assert_eq!(state.wanted, ["splash", "quiet", "nomodeset"]);
+    state.update(Message::DragOver(2));
+    state.update(Message::Drop);
+    assert_eq!(state.wanted, ["splash", "nomodeset", "quiet"]);
+
+    state.update(Message::DragOver(0));
+    assert_eq!(state.wanted, ["splash", "nomodeset", "quiet"]);
+}
+
+#[test]
+fn removing_while_dragging_ends_the_drag() {
+    let mut state = state();
+    state.update(Message::Drag(1));
+    state.update(Message::Remove("splash".into()));
+    state.update(Message::DragOver(0));
+    assert_eq!(state.wanted, ["quiet"]);
+}
+
+#[test]
+fn a_fix_is_not_applied_until_reviewed() {
+    let mut state = state();
+    assert_eq!(state.update(Message::Fix(list(&["quiet"]))), None);
+    assert_eq!(state.wanted, ["quiet"]);
+    assert!(state.changed());
+    assert!(!state.applying);
+}
+
+#[test]
+fn rows_do_not_jump_while_dragging() {
+    let mut state = state();
+    state.update(Message::Fix(list(&["loglevel=0", "quiet"])));
+    assert_eq!(state.conflicts.len(), 1);
+    state.notice = Some("Saved.".into());
+
+    state.update(Message::Drag(0));
+    state.update(Message::DragOver(1));
+    assert_eq!(state.wanted, ["quiet", "loglevel=0"]);
+    assert_eq!(state.conflicts.len(), 1);
+    assert!(state.notice.is_some());
+
+    state.update(Message::Drop);
+    assert!(state.conflicts.is_empty());
+}

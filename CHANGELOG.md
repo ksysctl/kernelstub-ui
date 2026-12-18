@@ -6,6 +6,16 @@ Notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Drag options to change their order
+- Suggestions when options work against each other, with a button to fix most of them
+- The review step says when the order changes
+
+### Fixed
+
+- A restart is also asked for when only the order of the saved options changed
+
 ## [0.1.0] - 2026-12-18
 
 First version.

@@ -1,7 +1,7 @@
 use super::{Message, Request, State, view};
 use crate::apply::{Kernelstub, Outcome};
 use cosmic::app::{Core, Settings, Task};
-use cosmic::iced::Size;
+use cosmic::iced::{Event, Size, Subscription, event, mouse, touch};
 use cosmic::{Application, ApplicationExt, Element, executor};
 
 const TITLE: &str = "Boot Options";
@@ -46,6 +46,23 @@ impl Application for App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         self.state.update(message).map_or_else(Task::none, start)
+    }
+
+    /// While dragging, a release anywhere drops the option.
+    fn subscription(&self) -> Subscription<Message> {
+        if self.state.dragging.is_none() {
+            return Subscription::none();
+        }
+        event::listen_with(|event, _, _| {
+            matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+            .then_some(Message::Drop)
+        })
     }
 
     fn header_end(&self) -> Vec<Element<'_, Message>> {

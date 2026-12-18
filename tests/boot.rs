@@ -27,7 +27,7 @@ fn sorts_options_by_origin() {
 }
 
 #[test]
-fn restart_is_needed_only_for_inactive_options() {
+fn restart_is_needed_for_inactive_or_reordered_options() {
     let restart_needed = |cmdline| {
         BootOptions::parse(CONFIG, cmdline)
             .unwrap()
@@ -35,6 +35,7 @@ fn restart_is_needed_only_for_inactive_options() {
     };
     assert!(restart_needed("ro loglevel=0"));
     assert!(!restart_needed("ro loglevel=0 nvidia-drm.modeset=1"));
+    assert!(restart_needed("ro nvidia-drm.modeset=1 loglevel=0"));
 }
 
 #[test]

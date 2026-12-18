@@ -6,6 +6,7 @@ mod details;
 mod options;
 mod review;
 mod sections;
+mod suggestions;
 
 pub use backups::delete;
 pub use bars::{footer, reload};
