@@ -1,4 +1,4 @@
-use kernelstub_ui::edit::{Changes, check_new, put_back};
+use kernelstub_ui::edit::{Changes, check_new, conflicts, put_back};
 
 fn list(options: &[&str]) -> Vec<String> {
     options.iter().map(|o| (*o).to_owned()).collect()
@@ -87,4 +87,98 @@ fn accepts_ordinary_options() {
 fn puts_options_back_in_place() {
     let wanted = put_back("b", &list(&["a", "b", "c"]), &list(&["a", "new"]));
     assert_eq!(wanted, ["a", "b", "new"]);
+}
+
+#[test]
+fn puts_options_back_without_losing_a_new_order() {
+    let wanted = put_back("b", &list(&["a", "b", "c"]), &list(&["c", "a"]));
+    assert_eq!(wanted, ["c", "a", "b"]);
+}
+
+#[test]
+fn notices_a_new_order() {
+    let reordered =
+        |saved: &[&str], wanted: &[&str]| Changes::between(&list(saved), &list(wanted)).reordered;
+    assert!(reordered(&["a", "b"], &["b", "a"]));
+    assert!(!reordered(&["a", "b", "c"], &["new", "a", "c"]));
+}
+
+/// The options after each suggested fix. Every conflict must have one.
+fn fixes(options: &[&str]) -> Vec<String> {
+    conflicts(&list(options))
+        .into_iter()
+        .map(|c| c.fix.expect("a fix").options.join(" "))
+        .collect()
+}
+
+#[test]
+fn fixes_options_that_defeat_quiet() {
+    for status in [
+        "systemd.show_status",
+        "systemd.show_status=true",
+        "systemd.show-status=1",
+    ] {
+        assert_eq!(fixes(&[status, "quiet"]), ["quiet"]);
+    }
+    assert_eq!(fixes(&["quiet", "debug"]), ["quiet"]);
+    assert_eq!(
+        fixes(&["loglevel=0", "a", "quiet", "b"]),
+        ["a quiet loglevel=0 b"]
+    );
+}
+
+#[test]
+fn fixes_options_where_only_the_last_counts() {
+    assert_eq!(fixes(&["loglevel=3", "a", "loglevel=0"]), ["a loglevel=0"]);
+    assert_eq!(fixes(&["resume=x", "resume=x"]), ["resume=x"]);
+}
+
+#[test]
+fn fixing_every_conflict_leaves_none() {
+    let mut options = list(&[
+        "loglevel=0",
+        "systemd.show_status=false",
+        "systemd.show_status=true",
+        "debug",
+        "loglevel=3",
+        "quiet",
+    ]);
+    while let Some(conflict) = conflicts(&options).into_iter().next() {
+        options = conflict.fix.unwrap().options;
+    }
+    assert_eq!(options, ["quiet", "loglevel=3"]);
+}
+
+#[test]
+fn does_not_guess_which_graphics_option_to_keep() {
+    let found = conflicts(&list(&["nomodeset", "nvidia-drm.modeset=1"]));
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].fix, None);
+}
+
+#[test]
+fn finds_no_conflict_in_options_that_work_together() {
+    for options in [
+        &["quiet", "loglevel=0", "splash"][..],
+        &["loglevel=4", "quiet"],
+        &["quiet", "systemd.show_status=false"],
+        &["quiet", "systemd.show_status=auto"],
+        &["systemd.show_status=true", "loglevel=7"],
+        &["nomodeset", "nvidia-drm.modeset=0"],
+        &["console=tty0", "console=ttyS0"],
+    ] {
+        assert_eq!(conflicts(&list(options)), [], "{options:?}");
+    }
+}
+
+#[test]
+fn review_warns_about_conflicts() {
+    assert_eq!(
+        warnings(
+            &["systemd.show_status=true"],
+            &["systemd.show_status=true", "quiet"]
+        )
+        .len(),
+        1
+    );
 }

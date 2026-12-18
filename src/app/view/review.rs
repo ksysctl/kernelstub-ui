@@ -13,6 +13,9 @@ pub fn review(state: &State) -> Option<Element<'_, Message>> {
     let mut lines = Vec::new();
     lines.extend(changes.added.iter().map(|o| format!("Add: {o}")));
     lines.extend(changes.removed.iter().map(|o| format!("Remove: {o}")));
+    if changes.reordered {
+        lines.push("Change the order".into());
+    }
     lines.extend(changes.warnings.iter().map(|w| format!("Warning: {w}")));
     lines.push(if state.wanted.is_empty() {
         "Result: no options".into()

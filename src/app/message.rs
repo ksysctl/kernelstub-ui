@@ -8,6 +8,13 @@ pub enum Message {
     Add,
     Remove(String),
     PutBack(String),
+    /// Starts dragging the option at this position.
+    Drag(usize),
+    /// The dragged option is now over this position.
+    DragOver(usize),
+    Drop,
+    /// Uses the options of a suggestion.
+    Fix(Vec<String>),
     Restore(Vec<String>),
     Discard,
     Review,

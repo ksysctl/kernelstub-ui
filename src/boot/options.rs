@@ -14,6 +14,8 @@ pub struct Configured {
 pub struct BootOptions {
     /// Saved in kernelstub.
     pub configured: Vec<Configured>,
+    /// Whether this session was started with them in a different order.
+    pub reordered: bool,
     /// Added by kernelstub itself to every boot entry.
     pub system: Vec<String>,
     /// In use now, but not saved: typed at the boot menu, or since removed.
@@ -29,6 +31,10 @@ impl BootOptions {
         let saved = saved_options(config)?;
         let running = split(cmdline);
 
+        let reordered = !saved
+            .iter()
+            .filter(|option| running.contains(option))
+            .eq(running.iter().filter(|option| saved.contains(option)));
         let (system, unsaved) = running
             .iter()
             .filter(|option| !saved.contains(option))
@@ -44,13 +50,14 @@ impl BootOptions {
 
         Ok(Self {
             configured,
+            reordered,
             system,
             unsaved,
         })
     }
 
     pub fn restart_needed(&self) -> bool {
-        self.configured.iter().any(|c| !c.active)
+        self.reordered || self.configured.iter().any(|c| !c.active)
     }
 }
 

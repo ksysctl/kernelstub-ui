@@ -13,7 +13,10 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 
 - Lists your saved boot options and explains common ones in plain language
 - Shows which are active, which need a restart, and which are active but not saved
-- Adds and removes options, with a review step and warnings for risky changes
+- Adds, removes and reorders options (drag the handle), with a review step and warnings for
+  risky changes
+- Points out options that work against each other, such as `quiet` with
+  `systemd.show_status=true`, and suggests a fix you can review first
 - Can show details: the exact command before a change, and what kernelstub printed after it,
   in a small box that scrolls and can be expanded
 - Backs up the configuration before every change, and can restore or delete backups
@@ -81,7 +84,7 @@ Coding agents should follow [AGENTS.md](AGENTS.md).
 | `src/apply/` | Backups and running kernelstub |
 | `src/boot/` | Reads saved and active options |
 | `src/describe/` | Plain-language descriptions |
-| `src/edit/` | Checks, previews and warnings |
+| `src/edit/` | Checks, previews, warnings and suggestions |
 
 `src/main.rs` only opens the window.
 
