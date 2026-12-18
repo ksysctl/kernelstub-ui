@@ -69,7 +69,10 @@ pub fn check_new(option: &str, wanted: &[String]) -> Result<(), String> {
         ))
     } else if option.contains('"') {
         Err("Options with quotes are not supported.".into())
-    } else if option.starts_with(['-', '=']) || !option.chars().all(|c| c.is_ascii_graphic()) {
+    } else if option.is_empty()
+        || option.starts_with(['-', '='])
+        || !option.chars().all(|c| c.is_ascii_graphic())
+    {
         Err(format!("{option} is not a valid kernel option."))
     } else {
         Ok(())
@@ -81,55 +84,4 @@ pub fn put_back(option: &str, saved: &[String], wanted: &[String]) -> Vec<String
     let kept = saved.iter().filter(|o| *o == option || wanted.contains(o));
     let new = wanted.iter().filter(|o| !saved.contains(o));
     kept.chain(new).cloned().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn list(options: &[&str]) -> Vec<String> {
-        options.iter().map(|o| (*o).to_owned()).collect()
-    }
-
-    #[test]
-    fn finds_added_and_removed() {
-        let changes = Changes::between(&list(&["a", "b"]), &list(&["b", "c"]));
-        assert_eq!(changes.added, ["c"]);
-        assert_eq!(changes.removed, ["a"]);
-        assert!(changes.warnings.is_empty());
-    }
-
-    #[test]
-    fn warns_about_risky_changes() {
-        let warnings = |saved: &[&str], wanted: &[&str]| {
-            Changes::between(&list(saved), &list(wanted)).warnings.len()
-        };
-        assert_eq!(warnings(&["loglevel=0"], &["loglevel=0", "loglevel=3"]), 1);
-        assert_eq!(warnings(&[], &["console=tty0", "console=ttyS0"]), 0);
-        assert_eq!(warnings(&[], &["init=/bin/sh"]), 1);
-        assert_eq!(warnings(&["nvidia-drm.modeset=1"], &[]), 1);
-    }
-
-    #[test]
-    fn rejects_unsafe_options() {
-        for bad in [
-            "root=/dev/sda1",
-            "initrd=x",
-            "ro",
-            "quiet",
-            "-x",
-            "=1",
-            "a=\"b\"",
-            "a\u{7}",
-        ] {
-            assert!(check_new(bad, &list(&["quiet"])).is_err(), "{bad}");
-        }
-        assert!(check_new("nomodeset", &list(&["quiet"])).is_ok());
-    }
-
-    #[test]
-    fn puts_options_back_in_place() {
-        let wanted = put_back("b", &list(&["a", "b", "c"]), &list(&["a", "c", "new"]));
-        assert_eq!(wanted, ["a", "b", "c", "new"]);
-    }
 }

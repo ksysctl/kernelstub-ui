@@ -33,22 +33,3 @@ pub fn describe(option: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::describe;
-
-    #[test]
-    fn dashes_and_underscores_are_equivalent() {
-        assert!(describe("nvidia-drm.modeset=1").is_some());
-        assert_eq!(
-            describe("nvidia-drm.modeset=1"),
-            describe("nvidia_drm.modeset=1")
-        );
-    }
-
-    #[test]
-    fn unknown_options_are_not_guessed() {
-        assert_eq!(describe("made.up=1"), None);
-    }
-}

@@ -21,6 +21,15 @@ pub struct Kernelstub {
 }
 
 impl Kernelstub {
+    /// `command` is run with one extra argument holding the new options.
+    pub fn new(config: PathBuf, backups: PathBuf, command: Vec<String>) -> Self {
+        Self {
+            config,
+            backups,
+            command,
+        }
+    }
+
     /// The real kernelstub. Every change asks for an administrator password.
     pub fn system() -> Result<Self, String> {
         let state = env::var_os("XDG_STATE_HOME")
@@ -28,11 +37,11 @@ impl Kernelstub {
             .filter(|path| path.is_absolute())
             .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
             .ok_or("Could not find your home folder for backups.")?;
-        Ok(Self {
-            config: CONFIG_PATH.into(),
-            backups: state.join("kernelstub-ui/backups"),
-            command: vec!["pkexec".into(), "/usr/bin/kernelstub".into()],
-        })
+        Ok(Self::new(
+            CONFIG_PATH.into(),
+            state.join("kernelstub-ui/backups"),
+            vec!["pkexec".into(), "/usr/bin/kernelstub".into()],
+        ))
     }
 
     /// Replaces the `expected` saved options with `wanted`.
@@ -118,92 +127,5 @@ fn argument(expected: &[String], wanted: &[String]) -> String {
         format!("--delete-options={}", expected.join(" "))
     } else {
         format!("--options={}", wanted.join(" "))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn list(options: &[&str]) -> Vec<String> {
-        options.iter().map(|o| (*o).to_owned()).collect()
-    }
-
-    /// A stand-in for kernelstub that runs `script` with the config path as `$0`.
-    fn fake(folder: &Path, script: &str) -> Kernelstub {
-        let config = folder.join("configuration");
-        fs::write(
-            &config,
-            r#"{"default": {"kernel_options": ["quiet", "splash"]}}"#,
-        )
-        .unwrap();
-        let command = ["sh", "-c", script, config.to_str().unwrap()];
-        Kernelstub {
-            backups: folder.join("state/backups"),
-            command: list(&command),
-            config,
-        }
-    }
-
-    const SAVE: &str = r#"printf '{"default": {"kernel_options": "%s"}}' "${1#--options=}" > "$0""#;
-
-    #[test]
-    fn saves_and_backs_up() {
-        let folder = tempfile::tempdir().unwrap();
-        let stub = fake(folder.path(), SAVE);
-        stub.apply(&list(&["quiet", "splash"]), &list(&["splash", "nomodeset"]))
-            .unwrap();
-        let backups = stub.backups();
-        assert_eq!(backups.len(), 1);
-        assert_eq!(backups[0].options, ["quiet", "splash"]);
-    }
-
-    #[test]
-    fn notices_when_nothing_was_saved() {
-        let folder = tempfile::tempdir().unwrap();
-        let stub = fake(folder.path(), "exit 0");
-        let error = stub
-            .apply(&list(&["quiet", "splash"]), &list(&["quiet"]))
-            .unwrap_err();
-        assert!(error.contains("did not save"), "{error}");
-    }
-
-    #[test]
-    fn reports_refused_authorization() {
-        let folder = tempfile::tempdir().unwrap();
-        let stub = fake(folder.path(), "exit 126");
-        let error = stub
-            .apply(&list(&["quiet", "splash"]), &list(&["quiet"]))
-            .unwrap_err();
-        assert!(error.contains("Not authorized"), "{error}");
-    }
-
-    #[test]
-    fn stops_if_the_configuration_changed() {
-        let folder = tempfile::tempdir().unwrap();
-        let stub = fake(folder.path(), SAVE);
-        assert!(stub.apply(&list(&["other"]), &list(&["quiet"])).is_err());
-        assert!(stub.backups().is_empty());
-    }
-
-    #[test]
-    fn stops_if_the_backup_fails() {
-        let folder = tempfile::tempdir().unwrap();
-        let stub = fake(folder.path(), SAVE);
-        fs::write(folder.path().join("state"), "in the way").unwrap();
-        let error = stub
-            .apply(&list(&["quiet", "splash"]), &list(&["quiet"]))
-            .unwrap_err();
-        assert!(error.contains("nothing was changed"), "{error}");
-        assert_eq!(
-            saved_options(&stub.read_config().unwrap()).unwrap(),
-            ["quiet", "splash"]
-        );
-    }
-
-    #[test]
-    fn clears_the_list_by_deleting() {
-        assert_eq!(argument(&list(&["a", "b"]), &[]), "--delete-options=a b");
-        assert_eq!(argument(&list(&["a"]), &list(&["b", "c"])), "--options=b c");
     }
 }

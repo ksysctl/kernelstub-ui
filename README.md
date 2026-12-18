@@ -67,7 +67,9 @@ cargo test
 cargo clippy --all-targets
 ```
 
-Tests use a stand-in for kernelstub and never touch the real configuration.
+Tests are in `tests/`, with one file per module. They use a stand-in for kernelstub and
+never touch the real configuration.
+Coding agents should follow [AGENTS.md](AGENTS.md).
 
 | File | Purpose |
 |---|---|

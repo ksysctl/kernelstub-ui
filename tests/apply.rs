@@ -1,0 +1,128 @@
+//! These run a shell script in place of kernelstub, inside a temporary folder.
+
+use kernelstub_ui::apply::Kernelstub;
+use kernelstub_ui::boot::saved_options;
+use std::fs;
+use tempfile::TempDir;
+
+/// Saves the options it is given, like kernelstub. `$0` is the configuration.
+const SAVE: &str = r#"printf '{"default": {"kernel_options": "%s"}}' "${1#--options=}" > "$0""#;
+
+struct Fixture {
+    folder: TempDir,
+    stub: Kernelstub,
+}
+
+impl Fixture {
+    /// Starts with `quiet splash` saved.
+    fn new(script: &str) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("configuration");
+        fs::write(
+            &config,
+            r#"{"default": {"kernel_options": ["quiet", "splash"]}}"#,
+        )
+        .unwrap();
+        let command = list(&["sh", "-c", script, config.to_str().unwrap()]);
+        let stub = Kernelstub::new(config, folder.path().join("state/backups"), command);
+        Self { folder, stub }
+    }
+
+    fn apply(&self, wanted: &[&str]) -> Result<(), String> {
+        self.stub.apply(&list(&["quiet", "splash"]), &list(wanted))
+    }
+
+    fn saved(&self) -> Vec<String> {
+        let config = fs::read_to_string(self.folder.path().join("configuration")).unwrap();
+        saved_options(&config).unwrap()
+    }
+}
+
+fn list(options: &[&str]) -> Vec<String> {
+    options.iter().map(|o| (*o).to_owned()).collect()
+}
+
+#[test]
+fn saves_in_order_and_backs_up() {
+    let test = Fixture::new(SAVE);
+    test.apply(&["splash", "nomodeset", "a=1"]).unwrap();
+    assert_eq!(test.saved(), ["splash", "nomodeset", "a=1"]);
+
+    let backups = test.stub.backups();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0].options, ["quiet", "splash"]);
+}
+
+#[test]
+fn clears_the_list_by_deleting() {
+    let script = r#"[ "$1" = "--delete-options=quiet splash" ] || exit 1
+        echo '{"default": {"kernel_options": []}}' > "$0""#;
+    let test = Fixture::new(script);
+    test.apply(&[]).unwrap();
+    assert!(test.saved().is_empty());
+}
+
+#[test]
+fn notices_when_nothing_was_saved() {
+    let error = Fixture::new("exit 0").apply(&["quiet"]).unwrap_err();
+    assert!(error.contains("did not save"), "{error}");
+}
+
+#[test]
+fn reports_refused_authorization() {
+    for script in ["exit 126", "exit 127"] {
+        let error = Fixture::new(script).apply(&["quiet"]).unwrap_err();
+        assert!(error.contains("Not authorized"), "{error}");
+    }
+}
+
+#[test]
+fn reports_why_kernelstub_failed() {
+    let script = "echo first >&2; echo 'disk full' >&2; exit 170";
+    let error = Fixture::new(script).apply(&["quiet"]).unwrap_err();
+    assert_eq!(error, "kernelstub failed: disk full");
+}
+
+#[test]
+fn stops_if_the_configuration_changed() {
+    let test = Fixture::new(SAVE);
+    assert!(
+        test.stub
+            .apply(&list(&["other"]), &list(&["quiet"]))
+            .is_err()
+    );
+    assert_eq!(test.saved(), ["quiet", "splash"]);
+    assert!(test.stub.backups().is_empty());
+}
+
+#[test]
+fn stops_if_the_backup_fails() {
+    let test = Fixture::new(SAVE);
+    fs::write(test.folder.path().join("state"), "in the way").unwrap();
+    let error = test.apply(&["quiet"]).unwrap_err();
+    assert!(error.contains("nothing was changed"), "{error}");
+    assert_eq!(test.saved(), ["quiet", "splash"]);
+}
+
+#[test]
+fn lists_backups_newest_first_and_skips_broken_ones() {
+    let test = Fixture::new(SAVE);
+    let backups = test.folder.path().join("state/backups");
+    fs::create_dir_all(&backups).unwrap();
+    for (name, content) in [
+        (
+            "2026-01-01.json",
+            r#"{"default": {"kernel_options": ["old"]}}"#,
+        ),
+        (
+            "2026-02-01.json",
+            r#"{"default": {"kernel_options": ["new"]}}"#,
+        ),
+        ("2026-03-01.json", "broken"),
+        ("notes.txt", "not a backup"),
+    ] {
+        fs::write(backups.join(name), content).unwrap();
+    }
+    let names: Vec<_> = test.stub.backups().into_iter().map(|b| b.name).collect();
+    assert_eq!(names, ["2026-02-01", "2026-01-01"]);
+}
