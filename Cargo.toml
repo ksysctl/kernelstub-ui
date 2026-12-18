@@ -1,0 +1,18 @@
+[package]
+name = "kernelstub-ui"
+version = "0.1.0"
+edition = "2024"
+description = "A friendly viewer for Pop!_OS kernel boot options"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic"
+default-features = false
+features = ["winit", "tokio", "a11y", "wayland", "x11", "multi-window", "dbus-config", "wgpu"]
+
+# Skipping debug info for dependencies makes builds much faster.
+[profile.dev.package."*"]
+debug = false
