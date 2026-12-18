@@ -1,14 +1,18 @@
 //! Draws the state. Nothing here changes it.
 
+mod backups;
 mod bars;
+mod details;
 mod options;
 mod review;
 mod sections;
 
+pub use backups::delete;
 pub use bars::{footer, reload};
 pub use review::review;
 
 use super::{Message, State};
+use crate::VERSION;
 use cosmic::Element;
 use cosmic::iced::Length;
 use cosmic::widget::{self, settings, text};
@@ -19,10 +23,14 @@ pub fn page(state: &State) -> Element<'_, Message> {
     if let Some(notice) = &state.notice {
         sections.push(text::heading(notice.as_str()).into());
     }
+    if !state.log.is_empty() {
+        sections.push(details::log(state));
+    }
     match &state.boot {
         Ok(boot) => sections.extend(sections::all(state, boot)),
         Err(error) => sections.push(text::body(error.as_str()).into()),
     }
+    sections.push(text::caption(format!("Version {VERSION}")).into());
     let content = widget::container(settings::view_column(sections))
         .max_width(800.)
         .padding(24);

@@ -10,8 +10,16 @@ pub struct Kernelstub {
     command: Vec<String>,
 }
 
+/// How a change went.
+#[derive(Clone, Debug)]
+pub struct Outcome {
+    pub result: Result<(), String>,
+    /// What kernelstub printed.
+    pub log: String,
+}
+
 impl Kernelstub {
-    /// `command` is run with one extra argument holding the new options.
+    /// `command` is run with the new options, then `-vv` to print every step.
     pub fn new(config: PathBuf, backups: PathBuf, command: Vec<String>) -> Self {
         Self {
             config,
@@ -34,15 +42,44 @@ impl Kernelstub {
         ))
     }
 
+    /// The steps `apply` would take, in order.
+    pub fn plan(&self, expected: &[String], wanted: &[String]) -> Vec<String> {
+        vec![
+            format!(
+                "Back up {} to {}",
+                self.config.display(),
+                self.backups.display()
+            ),
+            format!(
+                "Run: {}",
+                command::display(&self.full_command(expected, wanted))
+            ),
+            "kernelstub copies the current and previous kernels to the EFI partition".into(),
+            "kernelstub rewrites their boot entries with the new options".into(),
+            format!("kernelstub saves the options in {}", self.config.display()),
+        ]
+    }
+
     /// Replaces the `expected` saved options with `wanted`.
-    pub fn apply(&self, expected: &[String], wanted: &[String]) -> Result<(), String> {
+    pub fn apply(&self, expected: &[String], wanted: &[String]) -> Outcome {
+        let mut log = String::new();
+        let result = self.try_apply(expected, wanted, &mut log);
+        Outcome { result, log }
+    }
+
+    fn try_apply(
+        &self,
+        expected: &[String],
+        wanted: &[String],
+        log: &mut String,
+    ) -> Result<(), String> {
         let config = self.read_config()?;
         if saved_options(&config).map_err(|e| e.to_string())? != expected {
             return Err("The saved options changed in the meantime. Reload and try again.".into());
         }
         backup::save(&self.backups, &config)?;
 
-        command::run(&self.command, &command::argument(expected, wanted))?;
+        command::run(&self.full_command(expected, wanted), log)?;
 
         // kernelstub also exits with 0 for some failures, so look at the result.
         let now = saved_options(&self.read_config()?).map_err(|e| e.to_string())?;
@@ -56,6 +93,18 @@ impl Kernelstub {
     /// Available backups, newest first. Unreadable ones are left out.
     pub fn backups(&self) -> Vec<Backup> {
         backup::list(&self.backups)
+    }
+
+    /// Deletes the named backups and returns the ones that are left.
+    pub fn delete_backups(&self, names: &[String]) -> Result<Vec<Backup>, String> {
+        backup::delete(&self.backups, names)?;
+        Ok(self.backups())
+    }
+
+    fn full_command(&self, expected: &[String], wanted: &[String]) -> Vec<String> {
+        let mut command = self.command.clone();
+        command.extend([command::argument(expected, wanted), "-vv".into()]);
+        command
     }
 
     fn read_config(&self) -> Result<String, String> {

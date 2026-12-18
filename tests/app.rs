@@ -1,6 +1,7 @@
 //! Tests the window's behaviour without opening it. Nothing here runs kernelstub.
 
 use kernelstub_ui::app::{Message, Request, State};
+use kernelstub_ui::apply::{Backup, Outcome};
 use kernelstub_ui::boot::BootOptions;
 
 /// Starts with `quiet splash` saved.
@@ -17,6 +18,13 @@ fn add(state: &mut State, input: &str) {
 
 fn list(options: &[&str]) -> Vec<String> {
     options.iter().map(|o| (*o).to_owned()).collect()
+}
+
+fn failed(reason: &str) -> Message {
+    Message::Applied(Outcome {
+        result: Err(reason.into()),
+        log: "step".into(),
+    })
 }
 
 #[test]
@@ -84,7 +92,7 @@ fn only_apply_requests_a_change() {
     let mut state = state();
     add(&mut state, "nomodeset");
     assert_eq!(state.update(Message::Review), None);
-    let request = Request {
+    let request = Request::Apply {
         saved: list(&["quiet", "splash"]),
         wanted: list(&["quiet", "splash", "nomodeset"]),
     };
@@ -107,8 +115,55 @@ fn a_failed_change_can_be_tried_again() {
     let mut state = state();
     add(&mut state, "nomodeset");
     state.update(Message::Apply);
-    state.update(Message::Applied(Err("Not authorized.".into())));
+    state.update(failed("Not authorized."));
     assert!(!state.applying);
     assert!(state.changed());
     assert_eq!(state.notice.as_deref(), Some("Not authorized."));
+}
+
+#[test]
+fn details_are_hidden_until_asked_for() {
+    let mut state = state();
+    assert!(!state.show_details);
+    add(&mut state, "nomodeset");
+    state.update(Message::Apply);
+    state.update(failed("Not authorized."));
+    assert_eq!(state.log, "step");
+
+    state.update(Message::ShowDetails(true));
+    assert!(state.show_details);
+    state.update(Message::ExpandDetails(true));
+    assert!(state.expand_details);
+    assert!(state.notice.is_some(), "the result stays visible");
+}
+
+#[test]
+fn deleting_backups_needs_confirmation() {
+    let mut state = state();
+    let names = list(&["first", "second"]);
+    assert_eq!(state.update(Message::Delete(names.clone())), None);
+    state.update(Message::Cancel);
+    assert!(state.deleting.is_empty());
+
+    state.update(Message::Delete(names.clone()));
+    let request = state.update(Message::ConfirmDelete);
+    assert_eq!(request, Some(Request::DeleteBackups(names)));
+    assert!(state.deleting.is_empty());
+}
+
+#[test]
+fn deleting_backups_keeps_pending_changes() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    let left = Backup {
+        name: "left".into(),
+        options: Vec::new(),
+    };
+    state.update(Message::Deleted(Ok(vec![left.clone()])));
+    assert_eq!(state.backups, [left]);
+    assert!(state.changed());
+
+    state.update(Message::Deleted(Err("No permission.".into())));
+    assert_eq!(state.notice.as_deref(), Some("No permission."));
+    assert_eq!(state.backups.len(), 1);
 }

@@ -1,5 +1,5 @@
 use super::{Message, Request, State, view};
-use crate::apply::Kernelstub;
+use crate::apply::{Kernelstub, Outcome};
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::Size;
 use cosmic::{Application, ApplicationExt, Element, executor};
@@ -45,7 +45,7 @@ impl Application for App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        self.state.update(message).map_or_else(Task::none, apply)
+        self.state.update(message).map_or_else(Task::none, start)
     }
 
     fn header_end(&self) -> Vec<Element<'_, Message>> {
@@ -57,7 +57,7 @@ impl Application for App {
     }
 
     fn dialog(&self) -> Option<Element<'_, Message>> {
-        view::review(&self.state)
+        view::review(&self.state).or_else(|| view::delete(&self.state))
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -65,12 +65,28 @@ impl Application for App {
     }
 }
 
-/// Runs kernelstub without blocking the window.
-fn apply(request: Request) -> Task<Message> {
+/// Does the work without blocking the window.
+fn start(request: Request) -> Task<Message> {
     cosmic::task::future(async move {
-        let job = tokio::task::spawn_blocking(move || {
-            Kernelstub::system()?.apply(&request.saved, &request.wanted)
-        });
-        Message::Applied(job.await.unwrap_or_else(|e| Err(e.to_string())))
+        match request {
+            Request::Apply { saved, wanted } => {
+                let outcome = in_background(move |k| Ok(k.apply(&saved, &wanted))).await;
+                Message::Applied(outcome.unwrap_or_else(|reason| Outcome {
+                    result: Err(reason),
+                    log: String::new(),
+                }))
+            }
+            Request::DeleteBackups(names) => {
+                Message::Deleted(in_background(move |k| k.delete_backups(&names)).await)
+            }
+        }
     })
+}
+
+async fn in_background<T: Send + 'static>(
+    work: impl FnOnce(Kernelstub) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(|| Kernelstub::system().and_then(work))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
 }

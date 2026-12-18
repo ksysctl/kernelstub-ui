@@ -1,3 +1,4 @@
+use super::details;
 use crate::app::{Message, State};
 use crate::edit::Changes;
 use cosmic::Element;
@@ -18,10 +19,11 @@ pub fn review(state: &State) -> Option<Element<'_, Message>> {
     } else {
         format!("Result: {}", state.wanted.join(" "))
     });
-    let lines: Vec<_> = lines
+    let mut lines: Vec<_> = lines
         .into_iter()
         .map(|line| Element::from(text::body(line)))
         .collect();
+    lines.push(details::plan(state));
 
     Some(
         widget::dialog()

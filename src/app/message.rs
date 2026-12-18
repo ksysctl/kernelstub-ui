@@ -1,3 +1,5 @@
+use crate::apply::{Backup, Outcome};
+
 /// Everything the user or the system can trigger in the window.
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -11,5 +13,12 @@ pub enum Message {
     Review,
     Cancel,
     Apply,
-    Applied(Result<(), String>),
+    ShowDetails(bool),
+    ExpandDetails(bool),
+    Applied(Outcome),
+    /// Asks before deleting the named backups.
+    Delete(Vec<String>),
+    ConfirmDelete,
+    /// The backups that are left.
+    Deleted(Result<Vec<Backup>, String>),
 }

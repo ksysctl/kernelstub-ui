@@ -1,5 +1,5 @@
 use super::Message;
-use crate::apply::{Backup, Kernelstub};
+use crate::apply::{Backup, Kernelstub, Outcome};
 use crate::boot::{BootOptions, split};
 use crate::edit::{check_new, put_back};
 
@@ -12,15 +12,25 @@ pub struct State {
     pub wanted: Vec<String>,
     pub input: String,
     pub notice: Option<String>,
+    /// What kernelstub printed during the last change.
+    pub log: String,
+    pub show_details: bool,
+    /// Whether the details box is tall.
+    pub expand_details: bool,
     pub reviewing: bool,
     pub applying: bool,
+    /// Names of the backups to delete once confirmed.
+    pub deleting: Vec<String>,
 }
 
-/// A change for kernelstub to make in the background.
+/// Work to do in the background.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Request {
-    pub saved: Vec<String>,
-    pub wanted: Vec<String>,
+pub enum Request {
+    Apply {
+        saved: Vec<String>,
+        wanted: Vec<String>,
+    },
+    DeleteBackups(Vec<String>),
 }
 
 impl State {
@@ -31,8 +41,12 @@ impl State {
             wanted: Vec::new(),
             input: String::new(),
             notice: None,
+            log: String::new(),
+            show_details: false,
+            expand_details: false,
             reviewing: false,
             applying: false,
+            deleting: Vec::new(),
         };
         state.wanted = state.saved();
         state
@@ -61,10 +75,12 @@ impl State {
 
     pub fn update(&mut self, message: Message) -> Option<Request> {
         // Nothing may change while kernelstub is running.
-        if self.applying && !matches!(message, Message::Applied(_)) {
+        if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(_)) {
             return None;
         }
-        self.notice = None;
+        if !matches!(message, Message::ShowDetails(_) | Message::ExpandDetails(_)) {
+            self.notice = None;
+        }
         match message {
             Message::Reload | Message::Discard => self.reload(),
             Message::Input(input) => self.input = input,
@@ -74,26 +90,39 @@ impl State {
                 self.wanted = put_back(&option, &self.saved(), &self.wanted);
             }
             Message::Restore(options) => self.restore(options),
+            Message::ShowDetails(show) => self.show_details = show,
+            Message::ExpandDetails(expand) => self.expand_details = expand,
             Message::Review => self.reviewing = true,
-            Message::Cancel => self.reviewing = false,
+            Message::Cancel => {
+                self.reviewing = false;
+                self.deleting.clear();
+            }
             Message::Apply => {
                 self.reviewing = false;
                 self.applying = true;
-                return Some(Request {
+                return Some(Request::Apply {
                     saved: self.saved(),
                     wanted: self.wanted.clone(),
                 });
             }
-            Message::Applied(result) => self.finish(result),
+            Message::Applied(outcome) => self.finish(outcome),
+            Message::Delete(names) => self.deleting = names,
+            Message::ConfirmDelete => {
+                return Some(Request::DeleteBackups(std::mem::take(&mut self.deleting)));
+            }
+            Message::Deleted(Ok(backups)) => self.backups = backups,
+            Message::Deleted(Err(reason)) => self.notice = Some(reason),
         }
         None
     }
 
-    /// Keeps what is being typed.
+    /// Keeps what is being typed and how details are shown.
     fn reload(&mut self) {
         let input = std::mem::take(&mut self.input);
         *self = Self {
             input,
+            show_details: self.show_details,
+            expand_details: self.expand_details,
             ..Self::load()
         };
     }
@@ -119,9 +148,9 @@ impl State {
         }
     }
 
-    fn finish(&mut self, result: Result<(), String>) {
+    fn finish(&mut self, outcome: Outcome) {
         self.applying = false;
-        self.notice = Some(match result {
+        self.notice = Some(match outcome.result {
             Ok(()) => {
                 self.reload();
                 "Saved. Restart to use the new options.".into()
@@ -129,5 +158,6 @@ impl State {
             // Pending changes are kept, so they can be tried again.
             Err(reason) => reason,
         });
+        self.log = outcome.log;
     }
 }

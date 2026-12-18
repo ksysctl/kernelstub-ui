@@ -4,6 +4,8 @@ A friendly COSMIC app to view and change kernel boot options on Pop!_OS.
 It is a front end for [kernelstub](https://github.com/pop-os/kernelstub), the
 command-line tool Pop!_OS uses to manage them.
 
+Latest version: **0.1.0** ([changelog](CHANGELOG.md))
+
 > **Early version.** Wrong boot options can stop a computer from starting.
 > Read [If the computer does not start](#if-the-computer-does-not-start) first.
 
@@ -12,7 +14,9 @@ command-line tool Pop!_OS uses to manage them.
 - Lists your saved boot options and explains common ones in plain language
 - Shows which are active, which need a restart, and which are active but not saved
 - Adds and removes options, with a review step and warnings for risky changes
-- Backs up the configuration before every change, and can restore a backup
+- Can show details: the exact command before a change, and what kernelstub printed after it,
+  in a small box that scrolls and can be expanded
+- Backs up the configuration before every change, and can restore or delete backups
 - Asks for an administrator password only when you apply a change
 
 `root`, `initrd` and `ro` are managed by the system, so the app shows them but
@@ -41,7 +45,7 @@ cargo run --example show
 1. The app checks that the saved options have not changed since they were loaded.
 2. It copies `/etc/kernelstub/configuration` to `~/.local/state/kernelstub-ui/backups/`
    (or under `$XDG_STATE_HOME`, if set). If that fails, it stops.
-3. It runs `kernelstub --options=…` through `pkexec` with the complete list.
+3. It runs `kernelstub --options=… -vv` through `pkexec` with the complete list.
    To remove every option it uses `--delete-options=…` instead.
 4. It reads the configuration again to confirm that the options were saved.
 
@@ -80,3 +84,10 @@ Coding agents should follow [AGENTS.md](AGENTS.md).
 | `src/edit/` | Checks, previews and warnings |
 
 `src/main.rs` only opens the window.
+
+## License
+
+Copyright (C) 2026 Moises Brenes
+
+Free software under the [GNU General Public License](LICENSE), version 3 or later.
+It comes with no warranty.

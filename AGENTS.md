@@ -4,6 +4,9 @@
 
 - Keep `README.md` up to date: any change to features, requirements, commands or
   how changes are applied must update it in the same commit.
+- Keep `CHANGELOG.md` up to date: add user-visible changes under `Unreleased` in the same commit.
+- The version is set in `Cargo.toml`; code uses `kernelstub_ui::VERSION`. To release, update it
+  there, in `README.md` and in `CHANGELOG.md`. `tests/version.rs` checks that they match.
 - Never use `kernelstub --dry-run` as a preview: 3.1.4 still saves the configuration.
 - Never use `kernelstub --delete-options` for partial removal: it shuffles the rest.
 - Each module is a folder in `src/` made of small files. `src/main.rs` only opens the window.

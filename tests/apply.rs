@@ -29,7 +29,9 @@ impl Fixture {
     }
 
     fn apply(&self, wanted: &[&str]) -> Result<(), String> {
-        self.stub.apply(&list(&["quiet", "splash"]), &list(wanted))
+        self.stub
+            .apply(&list(&["quiet", "splash"]), &list(wanted))
+            .result
     }
 
     fn saved(&self) -> Vec<String> {
@@ -86,11 +88,8 @@ fn reports_why_kernelstub_failed() {
 #[test]
 fn stops_if_the_configuration_changed() {
     let test = Fixture::new(SAVE);
-    assert!(
-        test.stub
-            .apply(&list(&["other"]), &list(&["quiet"]))
-            .is_err()
-    );
+    let outcome = test.stub.apply(&list(&["other"]), &list(&["quiet"]));
+    assert!(outcome.result.is_err());
     assert_eq!(test.saved(), ["quiet", "splash"]);
     assert!(test.stub.backups().is_empty());
 }
@@ -125,4 +124,63 @@ fn lists_backups_newest_first_and_skips_broken_ones() {
     }
     let names: Vec<_> = test.stub.backups().into_iter().map(|b| b.name).collect();
     assert_eq!(names, ["2026-02-01", "2026-01-01"]);
+}
+
+#[test]
+fn keeps_what_kernelstub_printed_even_on_failure() {
+    for (script, worked) in [
+        ("echo step >&2; exit 1", false),
+        (&format!("echo step >&2; {SAVE}"), true),
+    ] {
+        let test = Fixture::new(script);
+        let outcome = test
+            .stub
+            .apply(&list(&["quiet", "splash"]), &list(&["quiet"]));
+        assert_eq!(outcome.result.is_ok(), worked);
+        assert_eq!(outcome.log, "step\n");
+    }
+}
+
+#[test]
+fn asks_kernelstub_to_print_every_step() {
+    let script = format!(r#"[ "$2" = "-vv" ] || exit 1; {SAVE}"#);
+    Fixture::new(&script).apply(&["quiet"]).unwrap();
+}
+
+#[test]
+fn the_plan_shows_the_exact_command() {
+    let command = list(&["pkexec", "kernelstub"]);
+    let stub = Kernelstub::new("/config".into(), "/backups".into(), command);
+    let plan = |wanted: &[&str]| stub.plan(&list(&["quiet", "splash"]), &list(wanted));
+
+    assert_eq!(plan(&["quiet"])[0], "Back up /config to /backups");
+    assert_eq!(
+        plan(&["quiet"])[1],
+        "Run: pkexec kernelstub --options=quiet -vv"
+    );
+    assert_eq!(
+        plan(&["quiet", "a=1"])[1],
+        "Run: pkexec kernelstub '--options=quiet a=1' -vv"
+    );
+    assert_eq!(
+        plan(&[])[1],
+        "Run: pkexec kernelstub '--delete-options=quiet splash' -vv"
+    );
+}
+
+#[test]
+fn deletes_only_the_named_backups() {
+    let test = Fixture::new(SAVE);
+    let backups = test.folder.path().join("state/backups");
+    fs::create_dir_all(&backups).unwrap();
+    for name in ["a.json", "b.json", "c.json"] {
+        fs::write(backups.join(name), r#"{"default": {"kernel_options": []}}"#).unwrap();
+    }
+    let left = test
+        .stub
+        .delete_backups(&list(&["a", "c", "already gone"]))
+        .unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].name, "b");
+    assert_eq!(test.saved(), ["quiet", "splash"]);
 }

@@ -5,3 +5,6 @@ pub mod apply;
 pub mod boot;
 pub mod describe;
 pub mod edit;
+
+/// Set in `Cargo.toml` only.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
