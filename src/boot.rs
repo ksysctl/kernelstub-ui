@@ -66,11 +66,7 @@ impl BootOptions {
     }
 
     pub fn parse(config: &str, cmdline: &str) -> Result<Self, Error> {
-        let file: ConfigFile = serde_json::from_str(config).map_err(Error::Parse)?;
-        let saved = match file.user.unwrap_or(file.default).kernel_options {
-            RawOptions::List(list) => list.iter().flat_map(|entry| split(entry)).collect(),
-            RawOptions::Line(line) => split(&line),
-        };
+        let saved = saved_options(config)?;
         let running = split(cmdline);
 
         let (system, unsaved) = running
@@ -98,16 +94,25 @@ impl BootOptions {
     }
 }
 
+/// The options stored in a kernelstub configuration file, in order.
+pub fn saved_options(config: &str) -> Result<Vec<String>, Error> {
+    let file: ConfigFile = serde_json::from_str(config).map_err(Error::Parse)?;
+    Ok(match file.user.unwrap_or(file.default).kernel_options {
+        RawOptions::List(list) => list.iter().flat_map(|entry| split(entry)).collect(),
+        RawOptions::Line(line) => split(&line),
+    })
+}
+
 fn read(path: &str) -> Result<String, Error> {
     fs::read_to_string(Path::new(path)).map_err(|e| Error::Read(path.to_owned(), e))
 }
 
-fn is_system(option: &str) -> bool {
+pub(crate) fn is_system(option: &str) -> bool {
     option == "ro" || option.starts_with("root=") || option.starts_with("initrd=")
 }
 
 /// Splits on whitespace outside double quotes, as the kernel does.
-fn split(line: &str) -> Vec<String> {
+pub fn split(line: &str) -> Vec<String> {
     let mut quoted = false;
     line.split(|c: char| {
         if c == '"' {

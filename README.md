@@ -1,0 +1,78 @@
+# Boot Options (kernelstub-ui)
+
+A friendly COSMIC app to view and change kernel boot options on Pop!_OS.
+It is a front end for [kernelstub](https://github.com/pop-os/kernelstub), the
+command-line tool Pop!_OS uses to manage them.
+
+> **Early version.** Wrong boot options can stop a computer from starting.
+> Read [If the computer does not start](#if-the-computer-does-not-start) first.
+
+## Features
+
+- Lists your saved boot options and explains common ones in plain language
+- Shows which are active, which need a restart, and which are active but not saved
+- Adds and removes options, with a review step and warnings for risky changes
+- Backs up the configuration before every change, and can restore a backup
+- Asks for an administrator password only when you apply a change
+
+`root`, `initrd` and `ro` are managed by the system, so the app shows them but
+does not let you change them.
+
+## Requirements
+
+- Pop!_OS on a UEFI computer, booting with systemd-boot and kernelstub
+- [Rust](https://rustup.rs) 1.93 or newer
+- Build packages: `sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev`
+
+## Run
+
+```sh
+cargo run --release
+```
+
+To print the current options in a terminal instead, without changing anything:
+
+```sh
+cargo run --example show
+```
+
+## How changes are applied
+
+1. The app checks that the saved options have not changed since they were loaded.
+2. It copies `/etc/kernelstub/configuration` to `~/.local/state/kernelstub-ui/backups/`
+   (or under `$XDG_STATE_HOME`, if set). If that fails, it stops.
+3. It runs `kernelstub --options=…` through `pkexec` with the complete list.
+   To remove every option it uses `--delete-options=…` instead.
+4. It reads the configuration again to confirm that the options were saved.
+
+The preview is worked out by the app. It does not use `kernelstub --dry-run`,
+because kernelstub 3.1.4 saves the new options even in a dry run.
+
+## If the computer does not start
+
+kernelstub gives the previous kernel's boot entry the same options, so choosing
+the older kernel does not undo a bad option. Instead:
+
+1. Hold <kbd>Space</kbd> while starting up to open the boot menu.
+2. Select Pop!_OS and press <kbd>e</kbd> to edit its options for this start only.
+3. Remove the bad option and press <kbd>Enter</kbd>.
+4. Once started, remove the option in the app or restore a backup.
+
+If the menu does not open, start from a Pop!_OS live USB to repair the system.
+
+## Development
+
+```sh
+cargo test
+cargo clippy --all-targets
+```
+
+Tests use a stand-in for kernelstub and never touch the real configuration.
+
+| File | Purpose |
+|---|---|
+| `src/main.rs` | The window |
+| `src/boot.rs` | Reads saved and active options |
+| `src/describe.rs` | Plain-language descriptions |
+| `src/edit.rs` | Checks, previews and warnings |
+| `src/apply.rs` | Backups and running kernelstub |

@@ -1,4 +1,6 @@
-//! Reads and explains kernelstub's boot options. Nothing here writes to the system.
+//! Reads, explains and changes kernelstub's boot options.
 
+pub mod apply;
 pub mod boot;
 pub mod describe;
+pub mod edit;
