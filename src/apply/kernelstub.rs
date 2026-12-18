@@ -1,0 +1,65 @@
+use super::{Backup, backup, command};
+use crate::boot::{CONFIG_PATH, saved_options};
+use std::path::PathBuf;
+use std::{env, fs};
+
+#[derive(Clone, Debug)]
+pub struct Kernelstub {
+    config: PathBuf,
+    backups: PathBuf,
+    command: Vec<String>,
+}
+
+impl Kernelstub {
+    /// `command` is run with one extra argument holding the new options.
+    pub fn new(config: PathBuf, backups: PathBuf, command: Vec<String>) -> Self {
+        Self {
+            config,
+            backups,
+            command,
+        }
+    }
+
+    /// The real kernelstub. Every change asks for an administrator password.
+    pub fn system() -> Result<Self, String> {
+        let state = env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
+            .ok_or("Could not find your home folder for backups.")?;
+        Ok(Self::new(
+            CONFIG_PATH.into(),
+            state.join("kernelstub-ui/backups"),
+            vec!["pkexec".into(), "/usr/bin/kernelstub".into()],
+        ))
+    }
+
+    /// Replaces the `expected` saved options with `wanted`.
+    pub fn apply(&self, expected: &[String], wanted: &[String]) -> Result<(), String> {
+        let config = self.read_config()?;
+        if saved_options(&config).map_err(|e| e.to_string())? != expected {
+            return Err("The saved options changed in the meantime. Reload and try again.".into());
+        }
+        backup::save(&self.backups, &config)?;
+
+        command::run(&self.command, &command::argument(expected, wanted))?;
+
+        // kernelstub also exits with 0 for some failures, so look at the result.
+        let now = saved_options(&self.read_config()?).map_err(|e| e.to_string())?;
+        if now == wanted {
+            Ok(())
+        } else {
+            Err("kernelstub did not save the options as requested. Reload to see them.".into())
+        }
+    }
+
+    /// Available backups, newest first. Unreadable ones are left out.
+    pub fn backups(&self) -> Vec<Backup> {
+        backup::list(&self.backups)
+    }
+
+    fn read_config(&self) -> Result<String, String> {
+        fs::read_to_string(&self.config)
+            .map_err(|e| format!("Could not read {}: {e}", self.config.display()))
+    }
+}

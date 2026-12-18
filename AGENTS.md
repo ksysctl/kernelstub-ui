@@ -6,6 +6,7 @@
   how changes are applied must update it in the same commit.
 - Never use `kernelstub --dry-run` as a preview: 3.1.4 still saves the configuration.
 - Never use `kernelstub --delete-options` for partial removal: it shuffles the rest.
+- Each module is a folder in `src/` made of small files. `src/main.rs` only opens the window.
 - Put tests in `tests/`, one file per module in `src/`, not inside the source files.
 - Tests must not run the real kernelstub or write to `/etc` or `/boot`.
 - Before finishing, run `cargo fmt`, `cargo test` and `cargo clippy --all-targets`.

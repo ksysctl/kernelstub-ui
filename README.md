@@ -71,10 +71,12 @@ Tests are in `tests/`, with one file per module. They use a stand-in for kernels
 never touch the real configuration.
 Coding agents should follow [AGENTS.md](AGENTS.md).
 
-| File | Purpose |
+| Folder | Purpose |
 |---|---|
-| `src/main.rs` | The window |
-| `src/boot.rs` | Reads saved and active options |
-| `src/describe.rs` | Plain-language descriptions |
-| `src/edit.rs` | Checks, previews and warnings |
-| `src/apply.rs` | Backups and running kernelstub |
+| `src/app/` | The window: its state, messages and drawing code (`view/`) |
+| `src/apply/` | Backups and running kernelstub |
+| `src/boot/` | Reads saved and active options |
+| `src/describe/` | Plain-language descriptions |
+| `src/edit/` | Checks, previews and warnings |
+
+`src/main.rs` only opens the window.
