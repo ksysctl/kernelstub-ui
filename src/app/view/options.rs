@@ -42,7 +42,8 @@ pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Mess
 /// Adds a handle to drag the row with. Other rows make room as it passes over them.
 fn draggable(row: Element<'_, Message>, position: usize, dragging: bool) -> Element<'_, Message> {
     // Not every icon theme has a drag handle.
-    let dots = icon::from_svg_bytes(include_bytes!("handle.svg")).symbolic(true);
+    let dots =
+        icon::from_svg_bytes(include_bytes!("../../../images/drag-handle.svg")).symbolic(true);
     let handle = widget::mouse_area(widget::container(icon::icon(dots).size(16)).padding(8))
         .interaction(Interaction::Grab)
         .on_press(Message::Drag(position));

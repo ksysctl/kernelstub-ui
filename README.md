@@ -85,6 +85,7 @@ Coding agents should follow [AGENTS.md](AGENTS.md).
 | `src/boot/` | Reads saved and active options |
 | `src/describe/` | Plain-language descriptions |
 | `src/edit/` | Checks, previews, warnings and suggestions |
+| `images/` | Images built into the app |
 
 `src/main.rs` only opens the window.
 
