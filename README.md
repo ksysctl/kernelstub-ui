@@ -83,9 +83,18 @@ If the menu does not open, start from a Pop!_OS live USB to repair the system.
 ## Development
 
 ```sh
-cargo test
-cargo clippy --all-targets
+cargo fmt --check
+cargo build --locked
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
+
+These are the same checks as the CI workflow (`.github/workflows/ci.yml`, on Ubuntu 24.04 with
+the build packages above), which also builds with Rust 1.93 to check the minimum version.
+A weekly audit of `Cargo.lock` against [RustSec](https://rustsec.org) advisories runs in
+`audit.yml`; locally, run `cargo install cargo-audit --locked` and then `cargo audit`.
+Dependabot opens weekly pull requests for Cargo dependencies (minor and patch updates grouped)
+and GitHub Actions. They are never merged automatically: review and merge them yourself.
 
 Tests are in `tests/`, with one file per module. They use a stand-in for kernelstub and
 never touch the real configuration.
