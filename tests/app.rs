@@ -159,13 +159,17 @@ fn deleting_backups_keeps_pending_changes() {
         name: "left".into(),
         options: Vec::new(),
     };
-    state.update(Message::Deleted(Ok(vec![left.clone()])));
+    state.update(Message::Deleted(Some(vec![left.clone()]), Ok(())));
     assert_eq!(state.backups, [left]);
     assert!(state.changed());
 
-    state.update(Message::Deleted(Err("No permission.".into())));
+    state.update(Message::Deleted(None, Err("No permission.".into())));
     assert_eq!(state.notice.as_deref(), Some("No permission."));
     assert_eq!(state.backups.len(), 1);
+
+    state.update(Message::Deleted(Some(Vec::new()), Err("Half done.".into())));
+    assert_eq!(state.notice.as_deref(), Some("Half done."));
+    assert!(state.backups.is_empty());
 }
 
 #[test]

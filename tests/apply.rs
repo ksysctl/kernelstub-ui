@@ -176,11 +176,98 @@ fn deletes_only_the_named_backups() {
     for name in ["a.json", "b.json", "c.json"] {
         fs::write(backups.join(name), r#"{"default": {"kernel_options": []}}"#).unwrap();
     }
-    let left = test
-        .stub
-        .delete_backups(&list(&["a", "c", "already gone"]))
-        .unwrap();
+    let (left, result) = test.stub.delete_backups(&list(&["a", "c", "already gone"]));
+    result.unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].name, "b");
     assert_eq!(test.saved(), ["quiet", "splash"]);
+}
+
+fn backup_folder(test: &Fixture) -> std::path::PathBuf {
+    let backups = test.folder.path().join("state/backups");
+    fs::create_dir_all(&backups).unwrap();
+    backups
+}
+
+#[test]
+fn rejects_the_whole_batch_if_one_name_is_not_plain() {
+    let test = Fixture::new(SAVE);
+    let backups = backup_folder(&test);
+    fs::write(
+        backups.join("a.json"),
+        r#"{"default": {"kernel_options": []}}"#,
+    )
+    .unwrap();
+    fs::write(test.folder.path().join("outside.json"), "keep").unwrap();
+    for bad in ["", ".", "..", "../../outside", "/etc/x", "a/b", "x\0y"] {
+        let (left, result) = test.stub.delete_backups(&list(&["a", bad]));
+        let error = result.unwrap_err();
+        assert!(error.contains("nothing was deleted"), "{bad:?}: {error}");
+        assert_eq!(left.len(), 1, "{bad:?}");
+    }
+    assert!(test.folder.path().join("outside.json").exists());
+    assert!(backups.join("a.json").exists());
+}
+
+#[test]
+fn reports_what_could_not_be_deleted_and_deletes_the_rest() {
+    let test = Fixture::new(SAVE);
+    let backups = backup_folder(&test);
+    fs::create_dir(backups.join("dir.json")).unwrap();
+    fs::write(
+        backups.join("b.json"),
+        r#"{"default": {"kernel_options": []}}"#,
+    )
+    .unwrap();
+    let (left, result) = test.stub.delete_backups(&list(&["dir", "b"]));
+    assert!(result.unwrap_err().contains("dir"));
+    assert!(left.is_empty());
+    assert!(!backups.join("b.json").exists());
+    assert!(backups.join("dir.json").is_dir());
+}
+
+#[test]
+fn listing_skips_links_and_folders() {
+    let test = Fixture::new(SAVE);
+    let backups = backup_folder(&test);
+    let real = test.folder.path().join("real.json");
+    fs::write(&real, r#"{"default": {"kernel_options": []}}"#).unwrap();
+    std::os::unix::fs::symlink(&real, backups.join("link.json")).unwrap();
+    fs::create_dir(backups.join("folder.json")).unwrap();
+    fs::write(
+        backups.join("ok.json"),
+        r#"{"default": {"kernel_options": []}}"#,
+    )
+    .unwrap();
+    let names: Vec<_> = test.stub.backups().into_iter().map(|b| b.name).collect();
+    assert_eq!(names, ["ok"]);
+
+    // Deleting a link removes the link, not what it points to.
+    let (_, result) = test.stub.delete_backups(&list(&["link"]));
+    result.unwrap();
+    assert!(real.exists());
+    assert!(!backups.join("link.json").exists());
+}
+
+#[test]
+fn new_backups_are_private_and_old_folders_are_left_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let test = Fixture::new(SAVE);
+    test.apply(&["quiet"]).unwrap();
+    let backups = test.folder.path().join("state/backups");
+    assert_eq!(mode(&backups), 0o700);
+    let file = fs::read_dir(&backups)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(mode(&file), 0o600);
+
+    let other = Fixture::new(SAVE);
+    let existing = backup_folder(&other);
+    fs::set_permissions(&existing, fs::Permissions::from_mode(0o755)).unwrap();
+    other.apply(&["quiet"]).unwrap();
+    assert_eq!(mode(&existing), 0o755);
 }

@@ -14,6 +14,10 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- Backups are made private to your user (folder `0700`, files `0600`); existing folders are not changed
+- Deleting backups only accepts plain backup names and deletes nothing if one is wrong
+- If some backups cannot be deleted, the others still are, and a message names the ones that failed
+- Links and folders in the backups folder are ignored
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18
