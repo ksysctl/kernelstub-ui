@@ -1,4 +1,5 @@
 use super::warnings::name;
+use crate::fl;
 
 /// Options where only the last value given counts.
 pub(super) const LAST_WINS: [&str; 6] = [
@@ -47,8 +48,8 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
             let fixed = without(&|i, o| name(o) == key && i != kept);
             let kept = &options[kept];
             add(
-                format!("{key} is set more than once. Only the last one, {kept}, is used."),
-                Some((format!("Keep only {kept}"), fixed)),
+                fl!("conflict-repeated", key = key, kept = kept.as_str()),
+                Some((fl!("conflict-keep", kept = kept.as_str()), fixed)),
             );
         }
     }
@@ -58,9 +59,9 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
             && is_on(status)
         {
             add(
-                format!("{status} keeps service messages on screen, even with quiet."),
+                fl!("conflict-show-status", status = status.as_str()),
                 Some((
-                    format!("Remove {status}"),
+                    fl!("conflict-remove", option = status.as_str()),
                     without(&|_, o| name(o) == "systemd.show_status" && is_on(o)),
                 )),
             );
@@ -75,14 +76,17 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
             let moved = fixed.remove(level);
             fixed.insert(quiet, moved);
             add(
-                format!("{option} has no effect, because quiet comes after it and replaces it."),
-                Some((format!("Move {option} after quiet"), fixed)),
+                fl!("conflict-loglevel", option = option.as_str()),
+                Some((fl!("conflict-move", option = option.as_str()), fixed)),
             );
         }
         if options.iter().any(|o| o == "debug") {
             add(
-                "debug shows more startup messages, while quiet hides them.".into(),
-                Some(("Remove debug".into(), without(&|_, o| o == "debug"))),
+                fl!("conflict-debug"),
+                Some((
+                    fl!("conflict-remove", option = "debug"),
+                    without(&|_, o| o == "debug"),
+                )),
             );
         }
     }
@@ -91,10 +95,7 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
         && let Some(nvidia) = last("nvidia_drm.modeset").map(|i| &options[i])
         && is_on(nvidia)
     {
-        add(
-            format!("nomodeset asks for basic graphics only, which works against {nvidia}."),
-            None,
-        );
+        add(fl!("conflict-nomodeset", nvidia = nvidia.as_str()), None);
     }
     found
 }

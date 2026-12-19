@@ -3,6 +3,7 @@ use crate::app::{Message, State};
 use crate::boot::{BootOptions, is_system};
 use crate::describe::describe;
 use crate::edit::rows;
+use crate::fl;
 use cosmic::Element;
 use cosmic::iced::mouse::Interaction;
 use cosmic::iced::{Alignment, Length};
@@ -12,24 +13,24 @@ use std::borrow::Cow;
 /// The options in order, including removed ones, and a field to add more.
 pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Message> {
     let busy = state.busy();
-    let mut section = settings::section().title("Your options");
+    let mut section = settings::section().title(fl!("section-options"));
     for r in rows(&state.saved(), &state.wanted) {
         let Some(position) = r.wanted else {
             let undo = Message::PutBack(r.saved.unwrap_or_default());
-            let undo = ("Undo", (!busy).then_some(undo));
-            section = section.add(row(r.option, "Will be removed", Some(undo)));
+            let undo = (fl!("button-undo"), (!busy).then_some(undo));
+            section = section.add(row(r.option, fl!("row-removed"), Some(undo)));
             continue;
         };
         if r.saved.is_some() && is_system(&r.option) {
-            let row = row(r.option, "Managed by the system", None);
+            let row = row(r.option, fl!("row-managed"), None);
             section = section.add(drop_target(row, position, state.dragging.is_some()));
             continue;
         }
         let (status, label) = match r.saved.map(|i| &boot.configured[i]) {
-            _ if state.dragging == Some(position) => ("Moving", "Remove"),
-            Some(c) if c.active => ("Active", "Remove"),
-            Some(_) => ("After restart", "Remove"),
-            None => ("Will be added", "Undo"),
+            _ if state.dragging == Some(position) => (fl!("row-moving"), fl!("button-remove")),
+            Some(c) if c.active => (fl!("row-active"), fl!("button-remove")),
+            Some(_) => (fl!("row-after-restart"), fl!("button-remove")),
+            None => (fl!("row-added"), fl!("button-undo")),
         };
         let remove = (label, (!busy).then_some(Message::Remove(position)));
         let option = r.option.clone();
@@ -75,10 +76,10 @@ pub fn moved_id(up: bool, position: usize, count: usize) -> Id {
 
 /// A button to move the option up or down, named after the option and its position.
 fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
-    let (bytes, label): (&[u8], _) = if up {
-        (include_bytes!("../../../images/move-up.svg"), "up")
+    let bytes: &[u8] = if up {
+        include_bytes!("../../../images/move-up.svg")
     } else {
-        (include_bytes!("../../../images/move-down.svg"), "down")
+        include_bytes!("../../../images/move-down.svg")
     };
     let &Moves {
         ref option,
@@ -86,6 +87,7 @@ fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
         count,
         busy,
     } = moves;
+    let number = position + 1;
     let edge = if up { 0 } else { count - 1 };
     let message = if up {
         Message::MoveUp(position)
@@ -96,11 +98,22 @@ fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
     button::icon(icon)
         .id(move_id(up, position))
         .padding(cosmic::theme::spacing().space_xxxs)
-        .name(format!(
-            "Move {option} {label}, position {} of {count}",
-            position + 1
-        ))
-        .tooltip(format!("Move {label}"))
+        .name(if up {
+            fl!(
+                "move-up-name",
+                option = option.as_str(),
+                position = number,
+                count = count
+            )
+        } else {
+            fl!(
+                "move-down-name",
+                option = option.as_str(),
+                position = number,
+                count = count
+            )
+        })
+        .tooltip(if up { fl!("move-up") } else { fl!("move-down") })
         .on_press_maybe((!busy && position != edge).then_some(message))
         .into()
 }
@@ -151,7 +164,7 @@ fn drop_target(row: Element<'_, Message>, position: usize, dragging: bool) -> El
 
 fn add_field(input: &str, busy: bool) -> Element<'_, Message> {
     let can_add = !busy && !input.trim().is_empty();
-    let field = widget::text_input("Add an option, such as nomodeset", input).width(Length::Fill);
+    let field = widget::text_input(fl!("add-placeholder"), input).width(Length::Fill);
     // Without handlers the input is disabled.
     let field = if busy {
         field
@@ -160,7 +173,7 @@ fn add_field(input: &str, busy: bool) -> Element<'_, Message> {
     };
     widget::row::with_capacity(2)
         .push(field)
-        .push(button::standard("Add").on_press_maybe(can_add.then_some(Message::Add)))
+        .push(button::standard(fl!("button-add")).on_press_maybe(can_add.then_some(Message::Add)))
         .spacing(cosmic::theme::spacing().space_xxs)
         .align_y(Alignment::Center)
         .into()
@@ -169,11 +182,11 @@ fn add_field(input: &str, busy: bool) -> Element<'_, Message> {
 /// One option with its description, status and optional button.
 pub fn row<'a>(
     option: impl Into<Cow<'a, str>>,
-    status: &'a str,
-    action: Option<(&'a str, Option<Message>)>,
+    status: impl Into<Cow<'a, str>> + 'a,
+    action: Option<(String, Option<Message>)>,
 ) -> Element<'a, Message> {
     let option = option.into();
-    let description = describe(&option).unwrap_or("No description available");
+    let description = describe(&option).unwrap_or_else(|| fl!("no-description"));
     let control = widget::row::with_capacity(2)
         .push(text::caption(status))
         .push_maybe(action.map(|(label, message)| button::standard(label).on_press_maybe(message)))

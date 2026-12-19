@@ -1,4 +1,5 @@
 use crate::boot::saved_options;
+use crate::fl;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -46,7 +47,11 @@ pub fn list_with(folder: &Path, mut read: impl FnMut(&Path) -> io::Result<String
         Err(e) if e.kind() == ErrorKind::NotFound => return Backups::default(),
         Err(e) => {
             return Backups {
-                problem: Some(format!("Could not read {}: {e}", folder.display())),
+                problem: Some(fl!(
+                    "error-read",
+                    path = folder.display().to_string(),
+                    error = e.to_string()
+                )),
                 ..Backups::default()
             };
         }
@@ -101,9 +106,7 @@ pub fn check_with(
 /// deleted if a name is not a plain file name. The others are tried even if one fails.
 pub(super) fn delete(folder: &Path, names: &[String]) -> Result<(), String> {
     if let Some(name) = names.iter().find(|name| !valid_name(name)) {
-        return Err(format!(
-            "{name:?} is not a backup name, so nothing was deleted."
-        ));
+        return Err(fl!("backup-bad-name", name = format!("{name:?}")));
     }
     let failed: Vec<_> = names
         .iter()
@@ -117,7 +120,7 @@ pub(super) fn delete(folder: &Path, names: &[String]) -> Result<(), String> {
     if failed.is_empty() {
         Ok(())
     } else {
-        Err(format!("Could not delete: {}", failed.join(", ")))
+        Err(fl!("backup-delete-failed", list = failed.join(", ")))
     }
 }
 
@@ -130,8 +133,7 @@ pub(super) fn save(folder: &Path, config: &str) -> Result<(), String> {
     let name = jiff::ZonedDateTime::now()
         .strftime("%Y-%m-%d %H:%M:%S%.3f.json")
         .to_string();
-    write_new(folder, &name, config)
-        .map_err(|e| format!("Could not make a backup, so nothing was changed: {e}"))
+    write_new(folder, &name, config).map_err(|e| fl!("backup-save-failed", error = e.to_string()))
 }
 
 fn write_new(folder: &Path, name: &str, content: &str) -> std::io::Result<()> {

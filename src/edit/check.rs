@@ -1,4 +1,5 @@
 use crate::boot::{is_system, matching};
+use crate::fl;
 
 /// Explains why an option cannot be added, if so.
 pub fn check_new(option: &str, wanted: &[String]) -> Result<(), String> {
@@ -30,22 +31,20 @@ pub fn check_list(saved: &[String], wanted: &[String]) -> Result<(), String> {
 }
 
 fn duplicate(option: &str) -> String {
-    format!("{option} is already in the list.")
+    fl!("check-duplicate", option = option)
 }
 
 /// The syntax and managed-option rules for one option.
 fn check_option(option: &str) -> Result<(), String> {
     if is_system(option) {
-        Err(format!(
-            "{option} is managed by the system and cannot be set here."
-        ))
+        Err(fl!("check-managed", option = option))
     } else if option.contains('"') {
-        Err(format!("{option} has quotes, which are not supported."))
+        Err(fl!("check-quotes", option = option))
     } else if option.is_empty()
         || option.starts_with(['-', '='])
         || !option.chars().all(|c| c.is_ascii_graphic())
     {
-        Err(format!("{option} is not a valid kernel option."))
+        Err(fl!("check-invalid", option = option))
     } else {
         Ok(())
     }

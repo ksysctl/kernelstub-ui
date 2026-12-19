@@ -1,3 +1,4 @@
+use crate::fl;
 use std::process::Command;
 
 /// How a command that started ended.
@@ -14,7 +15,13 @@ pub(super) fn run(command: &[String], log: &mut String) -> Result<Finished, Stri
     let output = Command::new(&command[0])
         .args(&command[1..])
         .output()
-        .map_err(|e| format!("Could not run {}: {e}", command[0]))?;
+        .map_err(|e| {
+            fl!(
+                "error-run",
+                command = command[0].as_str(),
+                error = e.to_string()
+            )
+        })?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     log.push_str(&stderr);

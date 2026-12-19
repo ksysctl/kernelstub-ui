@@ -1,15 +1,16 @@
 use super::{Message, Request, State, view};
 use crate::apply::{Backups, Kernelstub, Outcome};
 use crate::boot::BootOptions;
+use crate::{fl, localize};
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Event, Size, Subscription, event, mouse, touch, window};
 use cosmic::{Application, ApplicationExt, Element, executor};
 
-const TITLE: &str = "Boot Options";
 const WINDOW: Size = Size::new(720., 640.);
 
 /// Opens the window and returns once it is closed.
 pub fn run() -> cosmic::iced::Result {
+    localize::desktop();
     cosmic::app::run::<App>(Settings::default().size(WINDOW), ())
 }
 
@@ -41,9 +42,10 @@ impl Application for App {
             state: State::loading(),
             height: WINDOW.height,
         };
-        app.set_header_title(TITLE.to_owned());
+        let title = fl!("window-title");
+        app.set_header_title(title.clone());
         let title = match app.core.main_window_id() {
-            Some(id) => app.set_window_title(TITLE.to_owned(), id),
+            Some(id) => app.set_window_title(title, id),
             None => Task::none(),
         };
         (app, Task::batch([title, start(Request::Load)]))

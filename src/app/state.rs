@@ -2,6 +2,7 @@ use super::{Activity, Message, Review};
 use crate::apply::{Backups, Outcome, Saved};
 use crate::boot::{BootOptions, is_system, split};
 use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
+use crate::fl;
 
 /// What the window shows, without any drawing.
 #[derive(Debug)]
@@ -250,9 +251,7 @@ impl State {
                 self.backups.skipped.extend(skipped);
                 if valid.is_empty() {
                     self.activity = Activity::Idle;
-                    self.notice = Some(
-                        "None of the older backups can be read, so none can be deleted.".into(),
-                    );
+                    self.notice = Some(fl!("notice-none-readable"));
                 } else {
                     self.activity = Activity::ConfirmingDelete(valid);
                 }
@@ -333,7 +332,7 @@ impl State {
         if let Err(reason) = check_list(&self.saved(), &options) {
             self.notice = Some(reason);
         } else if options == self.saved() {
-            self.notice = Some("That backup matches the saved options.".into());
+            self.notice = Some(fl!("notice-backup-matches"));
         } else {
             self.activity = Activity::Reviewing(Review::Restore(options));
         }
@@ -343,7 +342,7 @@ impl State {
         self.activity = Activity::Idle;
         let request = match outcome.result {
             Ok(()) => {
-                self.notice = Some("Saved. Restart to use the new options.".into());
+                self.notice = Some(fl!("notice-saved"));
                 Some(self.start_loading())
             }
             // Pending changes are kept, so they can be tried again.

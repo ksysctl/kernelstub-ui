@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ksysctl.KernelstubUi</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Boot Options</name>
+  <developer id="io.github.ksysctl">
+    <name>Moises Brenes</name>
+  </developer>
+  <summary>View and change kernel boot options</summary>
+  <description>
+    <p>A friendly COSMIC app to view and change kernel boot options on Pop!_OS. It is a front end for kernelstub.</p>
+    <p>It explains common options in plain language, warns about risky changes, backs up the configuration before every change and asks for an administrator password only when you apply one.</p>
+  </description>
+  <launchable type="desktop-id">io.github.ksysctl.KernelstubUi.desktop</launchable>
+  <provides>
+    <binary>kernelstub-ui</binary>
+  </provides>
+  <url type="homepage">https://github.com/ksysctl/kernelstub-ui</url>
+  <url type="bugtracker">https://github.com/ksysctl/kernelstub-ui/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-18"/>
+  </releases>
+</component>

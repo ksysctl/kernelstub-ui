@@ -1,5 +1,6 @@
 use crate::app::{Message, State};
 use crate::apply::Kernelstub;
+use crate::fl;
 use cosmic::Element;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::iced::{Alignment, Length};
@@ -37,16 +38,16 @@ fn expandable(
     scrolls: bool,
 ) -> Element<'_, Message> {
     let (label, height) = if state.expand_details {
-        ("Collapse", EXPANDED_HEIGHT)
+        (fl!("button-collapse"), EXPANDED_HEIGHT)
     } else {
-        ("Expand", COLLAPSED_HEIGHT)
+        (fl!("button-expand"), COLLAPSED_HEIGHT)
     };
     let resize = button::text(label).on_press(Message::ExpandDetails(!state.expand_details));
     let header = widget::row::with_capacity(2)
         .push(
             widget::container(
                 widget::checkbox(state.show_details)
-                    .label("Show details")
+                    .label(fl!("show-details"))
                     .on_toggle(Message::ShowDetails),
             )
             .width(Length::Fill),

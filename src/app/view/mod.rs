@@ -15,7 +15,7 @@ pub use options::moved_id;
 pub use review::review;
 
 use super::{Message, State};
-use crate::VERSION;
+use crate::{VERSION, fl};
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, settings, text};
@@ -31,7 +31,7 @@ pub fn page(state: &State) -> Element<'_, Message> {
             .align_y(Alignment::Center);
         if state.reload_offered {
             row = row.push(
-                button::standard("Reload")
+                button::standard(fl!("button-reload"))
                     .on_press_maybe((!state.busy()).then_some(Message::Reload)),
             );
         }
@@ -41,14 +41,14 @@ pub fn page(state: &State) -> Element<'_, Message> {
         sections.push(details::log(state));
     }
     if let Some(problem) = &state.backups.problem {
-        sections.push(text::body(format!("Backups: {problem}")).into());
+        sections.push(text::body(fl!("backups-problem", problem = problem.as_str())).into());
     }
     match &state.boot {
-        _ if !state.loaded => sections.push(text::body("Loading…").into()),
+        _ if !state.loaded => sections.push(text::body(fl!("loading")).into()),
         Ok(boot) => sections.extend(sections::all(state, boot)),
         Err(error) => sections.push(text::body(error.as_str()).into()),
     }
-    sections.push(text::caption(format!("Version {VERSION}")).into());
+    sections.push(text::caption(fl!("version", version = VERSION)).into());
     let content = widget::container(settings::view_column(sections))
         .max_width(800.)
         .padding(spacing.space_m);

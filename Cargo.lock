@@ -2774,8 +2774,11 @@ dependencies = [
 name = "kernelstub-ui"
 version = "0.1.0"
 dependencies = [
+ "i18n-embed",
+ "i18n-embed-fl",
  "jiff 1.1.1",
  "libcosmic",
+ "rust-embed",
  "serde",
  "serde_json",
  "tempfile",
