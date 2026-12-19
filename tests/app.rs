@@ -876,3 +876,37 @@ fn a_failed_check_shows_why_and_blames_no_backup() {
     assert_eq!(state.backups.older, ["old"]);
     assert!(state.backups.skipped.is_empty());
 }
+
+#[test]
+fn a_dialog_refuses_keyboard_moves_and_keeps_the_order() {
+    let dialogs = [
+        Message::Review,
+        Message::Restore(list(&["old"])),
+        Message::Delete(list(&["backup"])),
+    ];
+    for open in dialogs {
+        let mut state = three();
+        state.update(Message::MoveDown(0));
+        let order = state.wanted.clone();
+        state.update(open.clone());
+        assert!(state.dialog_open(), "{open:?}");
+        for message in [Message::MoveUp(1), Message::MoveDown(1)] {
+            assert_eq!(state.accepted_move(&message), None, "{open:?}");
+            state.update(message);
+        }
+        state.update(Message::Cancel);
+        assert_eq!(state.wanted, order, "{open:?}");
+        assert_eq!(state.accepted_move(&Message::MoveDown(1)), Some((1, 2)));
+    }
+}
+
+#[test]
+fn focus_goes_into_a_dialog_only_when_it_opens() {
+    let mut state = three();
+    let was = state.dialog_open();
+    state.update(Message::Review);
+    assert!(state.dialog_opened(was));
+    assert!(!state.dialog_opened(state.dialog_open()), "already open");
+    state.update(Message::Cancel);
+    assert!(!state.dialog_opened(true), "closed");
+}

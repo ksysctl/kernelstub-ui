@@ -38,7 +38,8 @@ pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Mess
             option,
             position,
             count: state.wanted.len(),
-            busy,
+            // Tab can still reach the buttons behind a dialog.
+            busy: busy || state.dialog_open(),
         };
         section = section.add(draggable(row, moves, state.dragging.is_some()));
     }

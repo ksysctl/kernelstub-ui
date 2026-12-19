@@ -109,6 +109,11 @@ impl State {
         )
     }
 
+    /// Whether a dialog opened since `was_open`, so the focus has to go into it.
+    pub fn dialog_opened(&self, was_open: bool) -> bool {
+        !was_open && self.dialog_open()
+    }
+
     /// The names of the backups waiting for confirmation to be deleted.
     pub fn deleting(&self) -> &[String] {
         match &self.activity {
@@ -282,7 +287,8 @@ impl State {
     pub fn accepted_move(&self, message: &Message) -> Option<(usize, usize)> {
         let (from, to) = message.step()?;
         let inside = from < self.wanted.len() && to < self.wanted.len();
-        (!self.busy() && inside && !self.is_managed(from)).then_some((from, to))
+        (!self.busy() && !self.dialog_open() && inside && !self.is_managed(from))
+            .then_some((from, to))
     }
 
     /// Moves an option to another position. Returns whether it did.
