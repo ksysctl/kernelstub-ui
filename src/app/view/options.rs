@@ -12,7 +12,7 @@ use std::borrow::Cow;
 pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Message> {
     let busy = state.busy();
     let mut section = settings::section().title("Your options");
-    for r in rows(&state.saved(), &state.wanted) {
+    for r in rows(&state.saved(), &state.wanted, &state.removed) {
         let Some(position) = r.wanted else {
             let undo = Message::PutBack(r.saved.unwrap_or_default());
             let undo = ("Undo", (!busy).then_some(undo));
