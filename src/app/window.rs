@@ -48,6 +48,14 @@ impl Application for App {
         self.state.update(message).map_or_else(Task::none, start)
     }
 
+    /// Escape closes the open dialog like Cancel.
+    fn on_escape(&mut self) -> Task<Message> {
+        if self.state.review.is_some() || !self.state.deleting.is_empty() {
+            self.state.update(Message::Cancel);
+        }
+        Task::none()
+    }
+
     /// While dragging, a release anywhere drops the option.
     fn subscription(&self) -> Subscription<Message> {
         if self.state.dragging.is_none() {

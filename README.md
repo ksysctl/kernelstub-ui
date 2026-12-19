@@ -20,7 +20,9 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 - Can show details: the exact command before a change, and what kernelstub printed after it,
   in a small box that scrolls and can be expanded
 - Backs up the configuration before every change, and can restore or delete backups
-  (links and folders among the backups are ignored, and only plain backup names can be deleted)
+  (links and folders among the backups are ignored, and only plain backup names can be deleted).
+  Cancelling a restore keeps your pending changes; if a restore fails, its options become
+  pending changes to try again
 - Checks restored options like added ones: new managed, quoted, malformed or repeated options are
   refused. Options that are already saved are accepted as they are
 - Asks for an administrator password only when you apply a change

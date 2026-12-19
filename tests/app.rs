@@ -69,8 +69,8 @@ fn removed_options_can_be_put_back() {
 fn restoring_a_backup_asks_for_review_first() {
     let mut state = state();
     assert_eq!(state.update(Message::Restore(list(&["old"]))), None);
-    assert_eq!(state.wanted, ["old"]);
-    assert!(state.reviewing);
+    assert_eq!(state.wanted, ["quiet", "splash"]);
+    assert_eq!(state.reviewed(), Some(&list(&["old"])[..]));
     assert!(!state.applying);
 }
 
@@ -78,8 +78,57 @@ fn restoring_a_backup_asks_for_review_first() {
 fn restoring_an_identical_backup_does_nothing() {
     let mut state = state();
     state.update(Message::Restore(list(&["quiet", "splash"])));
-    assert!(!state.reviewing);
+    assert!(state.review.is_none());
     assert!(state.notice.is_some());
+}
+
+#[test]
+fn an_identical_backup_keeps_pending_changes() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Restore(list(&["quiet", "splash"])));
+    assert!(state.review.is_none());
+    assert!(state.notice.is_some());
+    assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
+}
+
+#[test]
+fn cancelling_a_restore_keeps_the_draft_and_typed_text() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Input("deb".into()));
+    state.update(Message::Restore(list(&["old"])));
+    assert_eq!(state.reviewed(), Some(&list(&["old"])[..]));
+    state.update(Message::Cancel);
+    assert!(state.review.is_none());
+    assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
+    assert_eq!(state.input, "deb");
+}
+
+#[test]
+fn a_confirmed_restore_requests_exactly_the_reviewed_options() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Input("deb".into()));
+    state.update(Message::Restore(list(&["old"])));
+    let request = Request::Apply {
+        saved: list(&["quiet", "splash"]),
+        wanted: list(&["old"]),
+    };
+    assert_eq!(state.update(Message::Apply), Some(request));
+    assert!(state.applying);
+    assert_eq!(state.input, "deb");
+    state.update(failed("Not authorized."));
+    assert_eq!(state.wanted, ["old"], "kept for another try");
+    assert!(state.changed());
+}
+
+#[test]
+fn apply_without_a_review_does_nothing() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    assert_eq!(state.update(Message::Apply), None);
+    assert!(!state.applying);
 }
 
 #[test]
@@ -87,8 +136,9 @@ fn cancelling_keeps_the_changes() {
     let mut state = state();
     add(&mut state, "nomodeset");
     state.update(Message::Review);
+    assert_eq!(state.reviewed(), Some(&state.wanted[..]));
     state.update(Message::Cancel);
-    assert!(!state.reviewing);
+    assert!(state.review.is_none());
     assert!(state.changed());
 }
 
@@ -109,6 +159,7 @@ fn only_apply_requests_a_change() {
 fn ignores_input_while_applying() {
     let mut state = state();
     add(&mut state, "nomodeset");
+    state.update(Message::Review);
     state.update(Message::Apply);
     assert_eq!(state.update(Message::Apply), None);
     state.update(Message::Remove(0));
@@ -119,6 +170,7 @@ fn ignores_input_while_applying() {
 fn a_failed_change_can_be_tried_again() {
     let mut state = state();
     add(&mut state, "nomodeset");
+    state.update(Message::Review);
     state.update(Message::Apply);
     state.update(failed("Not authorized."));
     assert!(!state.applying);
@@ -132,6 +184,7 @@ fn a_failure_that_may_have_changed_the_options_offers_a_reload() {
     for saved in [Saved::Requested, Saved::Different, Saved::Unknown] {
         let mut state = state();
         add(&mut state, "nomodeset");
+        state.update(Message::Review);
         state.update(Message::Apply);
         state.update(failed_with("Failed.", saved));
         assert!(state.reload_offered, "{saved:?}");
@@ -152,6 +205,7 @@ fn a_failure_that_may_have_changed_the_options_offers_a_reload() {
 fn applying_again_ends_the_offer_to_reload() {
     let mut state = state();
     add(&mut state, "nomodeset");
+    state.update(Message::Review);
     state.update(Message::Apply);
     state.update(failed_with("Failed.", Saved::Different));
     state.update(Message::Review);
@@ -164,6 +218,7 @@ fn details_are_hidden_until_asked_for() {
     let mut state = state();
     assert!(!state.show_details);
     add(&mut state, "nomodeset");
+    state.update(Message::Review);
     state.update(Message::Apply);
     state.update(failed("Not authorized."));
     assert_eq!(state.log, "step");
@@ -294,7 +349,7 @@ fn restoring_a_bad_backup_shows_why_and_keeps_the_draft() {
         state.update(Message::Restore(list(&["splash", bad])));
         assert!(state.notice.is_some(), "{bad}");
         assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
-        assert!(!state.reviewing);
+        assert!(state.review.is_none());
     }
 }
 
@@ -304,8 +359,8 @@ fn restoring_a_valid_backup_with_an_unchanged_legacy_entry_works() {
     let boot = BootOptions::parse(config, "ro quiet").unwrap();
     let mut state = State::new(Ok(boot), Vec::new());
     state.update(Message::Restore(list(&["root=old", "quiet", "nomodeset"])));
-    assert!(state.reviewing);
-    assert_eq!(state.wanted, ["root=old", "quiet", "nomodeset"]);
+    let reviewed = list(&["root=old", "quiet", "nomodeset"]);
+    assert_eq!(state.reviewed(), Some(&reviewed[..]));
 }
 
 #[test]

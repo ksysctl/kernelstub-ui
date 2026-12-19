@@ -3,6 +3,15 @@ use crate::apply::{Backup, Kernelstub, Outcome, Saved};
 use crate::boot::{BootOptions, is_system, split};
 use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
 
+/// What the confirmation is about.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Review {
+    /// The pending changes.
+    Draft,
+    /// The options of a backup, which leave the pending changes alone until applied.
+    Restore(Vec<String>),
+}
+
 /// What the window shows, without any drawing.
 #[derive(Debug)]
 pub struct State {
@@ -23,7 +32,7 @@ pub struct State {
     pub show_details: bool,
     /// Whether the details box is tall.
     pub expand_details: bool,
-    pub reviewing: bool,
+    pub review: Option<Review>,
     pub applying: bool,
     /// Names of the backups to delete once confirmed.
     pub deleting: Vec<String>,
@@ -53,7 +62,7 @@ impl State {
             reload_offered: false,
             show_details: false,
             expand_details: false,
-            reviewing: false,
+            review: None,
             applying: false,
             deleting: Vec::new(),
         };
@@ -81,6 +90,14 @@ impl State {
 
     pub fn changed(&self) -> bool {
         self.wanted != self.saved()
+    }
+
+    /// The options being reviewed: the pending changes or the backup to restore.
+    pub fn reviewed(&self) -> Option<&[String]> {
+        match self.review.as_ref()? {
+            Review::Draft => Some(&self.wanted),
+            Review::Restore(options) => Some(options),
+        }
     }
 
     pub fn update(&mut self, message: Message) -> Option<Request> {
@@ -125,13 +142,18 @@ impl State {
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
-            Message::Review => self.reviewing = true,
+            Message::Review => self.review = Some(Review::Draft),
             Message::Cancel => {
-                self.reviewing = false;
+                self.review = None;
                 self.deleting.clear();
             }
             Message::Apply => {
-                self.reviewing = false;
+                let review = self.review.take()?;
+                // The reviewed options are kept as pending changes in case this fails.
+                if let Review::Restore(options) = review {
+                    self.wanted = options;
+                    self.conflicts = conflicts(&self.wanted);
+                }
                 self.reload_offered = false;
                 self.applying = true;
                 return Some(Request::Apply {
@@ -200,12 +222,10 @@ impl State {
     fn restore(&mut self, options: Vec<String>) {
         if let Err(reason) = check_list(&self.saved(), &options) {
             self.notice = Some(reason);
-            return;
-        }
-        self.wanted = options;
-        self.reviewing = self.changed();
-        if !self.reviewing {
+        } else if options == self.saved() {
             self.notice = Some("That backup matches the saved options.".into());
+        } else {
+            self.review = Some(Review::Restore(options));
         }
     }
 

@@ -27,6 +27,9 @@ Notable changes to this project. The format follows
 - A command that exits with an error is always shown as a failure, and exit codes 126 and
   127 no longer claim that authorization was refused or that nothing changed
 - The real command is run with the full path `/usr/bin/pkexec`
+- Restoring a backup no longer replaces your pending changes: cancelling the review (or pressing
+  Escape) keeps them, a backup equal to the saved options changes nothing, and after a failed
+  restore its options stay as pending changes to try again
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18
