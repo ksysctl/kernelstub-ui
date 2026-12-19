@@ -1,6 +1,8 @@
 //! These run a shell script in place of kernelstub, inside a temporary folder.
 
-use kernelstub_ui::apply::{Kernelstub, Outcome, SHOWN, Saved, check_with, list_with};
+use kernelstub_ui::apply::{
+    Kernelstub, Outcome, SHOWN, Saved, check_with, list_entries, list_with,
+};
 use kernelstub_ui::boot::saved_options;
 use std::fs;
 use tempfile::TempDir;
@@ -515,4 +517,56 @@ fn deleting_returns_the_lazy_listing() {
     result.unwrap();
     assert_eq!(left.newest.len(), SHOWN);
     assert!(left.older.is_empty());
+}
+
+/// Runs the check in a thread so a backup that blocks it fails the test instead of hanging.
+fn checked(test: &Fixture, names: &[&str]) -> (Vec<String>, Vec<String>) {
+    let stub = test.stub.clone();
+    let names = list(names);
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(stub.check_backups(&names)));
+    receive
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the check blocked")
+}
+
+#[test]
+fn backups_replaced_after_listing_are_skipped_by_the_check() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    let real = test.folder.path().join("real.json");
+    fs::write(&real, valid(1)).unwrap();
+    for name in ["link", "fifo", "ok"] {
+        fs::write(folder.join(format!("{name}.json")), valid(1)).unwrap();
+    }
+    fs::write(folder.join("dir.json"), valid(1)).unwrap();
+    // Listed as plain files, then replaced.
+    for name in ["link", "fifo", "dir"] {
+        fs::remove_file(folder.join(format!("{name}.json"))).unwrap();
+    }
+    std::os::unix::fs::symlink(&real, folder.join("link.json")).unwrap();
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(folder.join("fifo.json"))
+        .status()
+        .unwrap();
+    assert!(fifo.success());
+    fs::create_dir(folder.join("dir.json")).unwrap();
+
+    let (ok, skipped) = checked(&test, &["dir", "fifo", "link", "ok"]);
+    assert_eq!(ok, ["ok"]);
+    assert_eq!(skipped, ["dir", "fifo", "link"]);
+}
+
+#[test]
+fn a_listing_keeps_what_it_found_when_the_folder_fails_midway() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    fs::write(folder.join("a.json"), valid(1)).unwrap();
+    let entries = fs::read_dir(&folder)
+        .unwrap()
+        .chain([Err(std::io::Error::other("boom"))]);
+    let backups = list_entries(&folder, entries, |path| fs::read_to_string(path));
+    assert_eq!(backups.newest.len(), 1);
+    assert!(backups.problem.as_deref().unwrap().contains("boom"));
+    assert!(!backups.is_empty());
 }

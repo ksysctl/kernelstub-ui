@@ -12,6 +12,7 @@ Notable changes to this project. The format follows
   English for anything missing; see "Translating" in the README
 - Drag options to change their order, or move them with the Move up and Move down buttons of
   each row, which work with the keyboard and keep the focus on the moved option
+  (disabled while a dialog is open). A dialog starts with the focus on Cancel
 - Desktop launcher, icon and AppStream metadata, and `make install` / `make uninstall`
 - Suggestions when options work against each other, with a button to fix most of them
 - The review step says when the order changes
@@ -46,6 +47,8 @@ Notable changes to this project. The format follows
 - Restoring a backup no longer replaces your pending changes: cancelling the review (or pressing
   Escape) keeps them, a backup equal to the saved options changes nothing, and after a failed
   restore its options stay as pending changes to try again
+- While a review or delete confirmation is open, the controls behind it are ignored, so what is
+  applied is what was reviewed
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18

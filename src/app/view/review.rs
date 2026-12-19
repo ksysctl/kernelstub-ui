@@ -5,11 +5,16 @@ use crate::fl;
 use cosmic::Element;
 use cosmic::iced::Length;
 use cosmic::iced::widget::text::Wrapping;
-use cosmic::widget::{self, button, text};
+use cosmic::widget::{self, Id, button, text};
 
 /// Height the dialog needs besides the changes: title, notice, buttons, margins and some room to spare.
 const OTHER_HEIGHT: f32 = 300.;
 const MIN_HEIGHT: f32 = 80.;
+
+/// The Cancel button of a dialog. Focus starts there, as a stray Enter does nothing harmful.
+pub fn cancel_id() -> Id {
+    Id::new("dialog-cancel")
+}
 
 /// The confirmation before anything is applied.
 /// `window_height` bounds the scrolling changes, so Apply and Cancel stay visible.
@@ -68,7 +73,11 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
                 .max_height((window_height - OTHER_HEIGHT).max(MIN_HEIGHT)),
             )
             .primary_action(button::suggested(fl!("button-apply")).on_press(Message::Apply))
-            .secondary_action(button::standard(fl!("button-cancel")).on_press(Message::Cancel))
+            .secondary_action(
+                button::standard(fl!("button-cancel"))
+                    .id(cancel_id())
+                    .on_press(Message::Cancel),
+            )
             .into(),
     )
 }

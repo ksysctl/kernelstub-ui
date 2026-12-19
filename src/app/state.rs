@@ -13,6 +13,8 @@ pub struct State {
     pub loaded: bool,
     /// The saved options with the user's pending changes.
     pub wanted: Vec<String>,
+    /// Saved positions the user removed. Only a hint for which of equal options it was.
+    pub removed: Vec<usize>,
     /// Conflicts in `wanted`. They stay the same during a drag, so the rows do not jump.
     pub conflicts: Vec<Conflict>,
     /// Position in `wanted` of the option being dragged.
@@ -50,6 +52,7 @@ impl State {
             backups,
             loaded: true,
             wanted: Vec::new(),
+            removed: Vec::new(),
             conflicts: Vec::new(),
             dragging: None,
             input: String::new(),
@@ -112,6 +115,11 @@ impl State {
         )
     }
 
+    /// Whether a dialog opened since `was_open`, so the focus has to go into it.
+    pub fn dialog_opened(&self, was_open: bool) -> bool {
+        !was_open && self.dialog_open()
+    }
+
     /// The names of the backups waiting for confirmation to be deleted.
     pub fn deleting(&self) -> &[String] {
         match &self.activity {
@@ -145,6 +153,19 @@ impl State {
         if stale {
             return None;
         }
+        // A dialog only takes its own actions, so what is applied is what was reviewed.
+        if self.dialog_open()
+            && !matches!(
+                message,
+                Message::Apply
+                    | Message::Cancel
+                    | Message::ConfirmDelete
+                    | Message::ShowDetails(_)
+                    | Message::ExpandDetails(_)
+            )
+        {
+            return None;
+        }
         if !matches!(
             message,
             Message::ShowDetails(_)
@@ -167,12 +188,18 @@ impl State {
             }
             Message::Remove(position) if self.is_managed(position) => {}
             Message::Remove(position) if position < self.wanted.len() => {
+                let rows = rows(&self.saved(), &self.wanted, &self.removed);
+                let saved = rows.iter().find(|r| r.wanted == Some(position));
+                if let Some(saved) = saved.and_then(|r| r.saved) {
+                    self.removed.push(saved);
+                }
                 self.wanted.remove(position);
                 self.refresh_conflicts();
             }
             Message::Remove(_) => {}
             Message::PutBack(position) => {
-                self.wanted = put_back(position, &self.saved(), &self.wanted);
+                self.wanted = put_back(position, &self.saved(), &self.wanted, &self.removed);
+                self.removed.retain(|&i| i != position);
                 self.refresh_conflicts();
             }
             Message::Drag(position) if self.is_managed(position) => {}
@@ -193,10 +220,7 @@ impl State {
                     self.refresh_conflicts();
                 }
             }
-            Message::Fix(options) => {
-                self.wanted = options;
-                self.refresh_conflicts();
-            }
+            Message::Fix(options) => self.replace(options),
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
@@ -207,8 +231,7 @@ impl State {
                 Activity::Reviewing(review) => {
                     // The reviewed options are kept as pending changes in case this fails.
                     if let Review::Restore(options) = review {
-                        self.wanted = options;
-                        self.refresh_conflicts();
+                        self.replace(options);
                     }
                     self.reload_offered = false;
                     return Some(Request::Apply {
@@ -260,8 +283,7 @@ impl State {
                 self.boot = boot;
                 self.backups = backups;
                 self.loaded = true;
-                self.wanted = self.saved();
-                self.refresh_conflicts();
+                self.replace(self.saved());
                 self.activity = Activity::Idle;
             }
         }
@@ -290,7 +312,7 @@ impl State {
     /// Whether the option at this position is a managed one that is already saved.
     pub fn is_managed(&self, position: usize) -> bool {
         let saved = self.saved();
-        rows(&saved, &self.wanted)
+        rows(&saved, &self.wanted, &self.removed)
             .iter()
             .any(|r| r.wanted == Some(position) && r.saved.is_some() && is_system(&r.option))
     }
@@ -299,7 +321,8 @@ impl State {
     pub fn accepted_move(&self, message: &Message) -> Option<(usize, usize)> {
         let (from, to) = message.step()?;
         let inside = from < self.wanted.len() && to < self.wanted.len();
-        (!self.busy() && inside && !self.is_managed(from)).then_some((from, to))
+        (!self.busy() && !self.dialog_open() && inside && !self.is_managed(from))
+            .then_some((from, to))
     }
 
     /// Moves an option to another position. Returns whether it did.
@@ -326,6 +349,12 @@ impl State {
         self.wanted = wanted;
         self.input.clear();
         true
+    }
+
+    fn replace(&mut self, options: Vec<String>) {
+        self.wanted = options;
+        self.removed.clear();
+        self.refresh_conflicts();
     }
 
     fn restore(&mut self, options: Vec<String>) {

@@ -115,6 +115,7 @@ saved-unknown = The saved options could not be checked.
 ## Errors. { $error } comes from the system and is not translated.
 
 error-read = Could not read { $path }: { $error }
+error-read-all = Could not read all of { $path }: { $error }
 error-parse = The kernelstub configuration is not valid: { $error }
 error-run = Could not run { $command }: { $error }
 backup-bad-name = { $name } is not a backup name, so nothing was deleted.

@@ -53,7 +53,12 @@ impl Application for App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         let moved = self.state.accepted_move(&message);
+        let was_open = self.state.dialog_open();
         let work = self.state.update(message).map_or_else(Task::none, start);
+        // The window behind a dialog keeps the keyboard, so the dialog takes the focus.
+        if self.state.dialog_opened(was_open) {
+            return Task::batch([work, cosmic::widget::button::focus(view::cancel_id())]);
+        }
         // Keeps focus on the option that moved, as its row is now somewhere else.
         let Some((from, to)) = moved else {
             return work;

@@ -60,7 +60,11 @@ pub fn delete(state: &State) -> Option<Element<'_, Message>> {
         .title(fl!("delete-title", count = count))
         .body(fl!("delete-body"))
         .primary_action(button::destructive(fl!("button-delete")).on_press(Message::ConfirmDelete))
-        .secondary_action(button::standard(fl!("button-cancel")).on_press(Message::Cancel));
+        .secondary_action(
+            button::standard(fl!("button-cancel"))
+                .id(super::cancel_id())
+                .on_press(Message::Cancel),
+        );
     let name = |name| text::body(name).wrapping(Wrapping::WordOrGlyph);
     Some(match state.deleting() {
         [only] => dialog.control(name(only.as_str())).into(),
