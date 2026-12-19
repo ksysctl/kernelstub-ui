@@ -22,11 +22,12 @@ use cosmic::widget::{self, button, settings, text};
 
 /// The main content.
 pub fn page(state: &State) -> Element<'_, Message> {
+    let spacing = cosmic::theme::spacing();
     let mut sections: Vec<Element<'_, Message>> = Vec::new();
     if state.notice.is_some() || state.reload_offered {
         let mut row = widget::row::with_capacity(2)
             .push(text::heading(state.notice.as_deref().unwrap_or_default()).width(Length::Fill))
-            .spacing(8)
+            .spacing(spacing.space_xxs)
             .align_y(Alignment::Center);
         if state.reload_offered {
             row = row.push(
@@ -50,7 +51,7 @@ pub fn page(state: &State) -> Element<'_, Message> {
     sections.push(text::caption(format!("Version {VERSION}")).into());
     let content = widget::container(settings::view_column(sections))
         .max_width(800.)
-        .padding(24);
+        .padding(spacing.space_m);
     widget::scrollable(widget::container(content).center_x(Length::Fill))
         .height(Length::Fill)
         .into()

@@ -17,6 +17,7 @@ Notable changes to this project. The format follows
 - Backups that cannot be read are skipped and counted, and a backups folder that cannot be
   listed is reported apart from the options; "Delete older" checks the older backups first and
   confirms the exact readable ones
+- Spacing follows the COSMIC theme and density, and the details use the theme's monospace text size
 
 ### Fixed
 

@@ -13,6 +13,7 @@ const MIN_HEIGHT: f32 = 80.;
 /// The confirmation before anything is applied.
 /// `window_height` bounds the scrolling changes, so Apply and Cancel stay visible.
 pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
+    let space = cosmic::theme::spacing();
     let reviewed = state.reviewed()?;
     let changes = Changes::between(&state.saved(), reviewed);
     let mut lines = Vec::new();
@@ -45,9 +46,11 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
             .control(
                 widget::container(widget::scrollable(
                     // The padding keeps the text clear of the scroll bar.
-                    widget::container(widget::column::with_children(lines).spacing(8))
-                        .padding([0, 16, 0, 0])
-                        .width(Length::Fill),
+                    widget::container(
+                        widget::column::with_children(lines).spacing(space.space_xxs),
+                    )
+                    .padding([0, space.space_s, 0, 0])
+                    .width(Length::Fill),
                 ))
                 .max_height((window_height - OTHER_HEIGHT).max(MIN_HEIGHT)),
             )

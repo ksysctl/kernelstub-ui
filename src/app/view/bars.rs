@@ -23,12 +23,13 @@ pub fn footer(state: &State) -> Option<Element<'_, Message>> {
         Activity::CheckingBackups => "Checking backups…",
         _ => "Changes not applied yet",
     };
+    let spacing = cosmic::theme::spacing();
     let press = |message| (!state.busy()).then_some(message);
     let row = widget::row::with_capacity(3)
         .push(text::body(status).width(Length::Fill))
         .push(button::standard("Discard").on_press_maybe(press(Message::Discard)))
         .push(button::suggested("Review changes").on_press_maybe(press(Message::Review)))
-        .spacing(8)
+        .spacing(spacing.space_xxs)
         .align_y(Alignment::Center);
-    Some(widget::container(row).padding(16).into())
+    Some(widget::container(row).padding(spacing.space_s).into())
 }
