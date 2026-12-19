@@ -267,3 +267,40 @@ fn a_missing_binary_or_asset_fails_and_leaves_no_archive() {
         stderr(&done)
     );
 }
+
+/// Runs the packaging with a fake `tool` that exits 1 found first in PATH.
+fn package_with_failing(tool: &str, out: &Path) -> Output {
+    let bin = TempDir::new().unwrap();
+    let fake = bin.path().join(tool);
+    fs::write(&fake, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let build = fake_build();
+    Command::new("sh")
+        .arg(script("package.sh"))
+        .arg(out)
+        .env("KSUI_ROOT", ROOT)
+        .env("CARGO_TARGET_DIR", build.path())
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .env("PATH", path)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_failing_tar_or_gzip_fails_and_leaves_no_archive_or_checksum() {
+    for tool in ["tar", "gzip"] {
+        let out = TempDir::new().unwrap();
+        let done = package_with_failing(tool, out.path());
+        assert!(!done.status.success(), "{tool}");
+        assert!(
+            fs::read_dir(out.path()).unwrap().next().is_none(),
+            "{tool}: {:?}",
+            fs::read_dir(out.path()).unwrap().collect::<Vec<_>>()
+        );
+    }
+}

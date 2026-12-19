@@ -37,7 +37,10 @@ done
 [ "$missing" -eq 0 ] || exit 1
 [ -x "$tmp/$name/usr/bin/kernelstub-ui" ] || { echo "error: usr/bin/kernelstub-ui is not executable" >&2; exit 1; }
 
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" -C "$tmp" -cf - "$name" |
-    gzip -n >"$out/$name.tar.gz"
-(cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")
+# Build in $tmp so a failed tar or gzip leaves nothing in the output folder.
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" -C "$tmp" -cf "$tmp/$name.tar" "$name"
+gzip -n <"$tmp/$name.tar" >"$tmp/$name.tar.gz"
+(cd "$tmp" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")
+rm -f "$out/$name.tar.gz.sha256"
+mv "$tmp/$name.tar.gz" "$tmp/$name.tar.gz.sha256" "$out/"
 echo "$out/$name.tar.gz"
