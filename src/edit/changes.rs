@@ -1,4 +1,5 @@
 use super::{conflicts, warnings::warnings};
+use crate::boot::{matching, reordered};
 
 /// The difference between the saved options and the wanted ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -12,19 +13,20 @@ pub struct Changes {
 
 impl Changes {
     pub fn between(saved: &[String], wanted: &[String]) -> Self {
-        let missing_from = |from: &[String], other: &[String]| -> Vec<String> {
-            from.iter()
-                .filter(|o| !other.contains(o))
-                .cloned()
-                .collect()
-        };
-        let added = missing_from(wanted, saved);
-        let removed = missing_from(saved, wanted);
-
-        let reordered = !saved
+        let pairs = matching(saved, wanted);
+        let removed: Vec<String> = saved
             .iter()
-            .filter(|o| wanted.contains(o))
-            .eq(wanted.iter().filter(|o| saved.contains(o)));
+            .zip(&pairs)
+            .filter(|(_, pair)| pair.is_none())
+            .map(|(o, _)| o.clone())
+            .collect();
+        let added = wanted
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| !pairs.contains(&Some(*j)))
+            .map(|(_, o)| o.clone())
+            .collect::<Vec<_>>();
+        let reordered = reordered(&pairs);
 
         let mut warnings = warnings(&added, &removed, wanted);
         warnings.extend(conflicts(wanted).into_iter().map(|c| c.problem));

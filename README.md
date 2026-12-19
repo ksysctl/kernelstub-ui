@@ -14,7 +14,7 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 - Lists your saved boot options and explains common ones in plain language
 - Shows which are active, which need a restart, and which are active but not saved
 - Adds, removes and reorders options (drag the handle), with a review step and warnings for
-  risky changes
+  risky changes. An option repeated in the list is handled one copy at a time
 - Points out options that work against each other, such as `quiet` with
   `systemd.show_status=true`, and suggests a fix you can review first
 - Can show details: the exact command before a change, and what kernelstub printed after it,

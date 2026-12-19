@@ -100,9 +100,12 @@ impl State {
             Message::Reload | Message::Discard => self.reload(),
             Message::Input(input) => self.input = input,
             Message::Add => self.add_input(),
-            Message::Remove(option) => self.wanted.retain(|o| *o != option),
-            Message::PutBack(option) => {
-                self.wanted = put_back(&option, &self.saved(), &self.wanted);
+            Message::Remove(position) if position < self.wanted.len() => {
+                self.wanted.remove(position);
+            }
+            Message::Remove(_) => {}
+            Message::PutBack(position) => {
+                self.wanted = put_back(position, &self.saved(), &self.wanted);
             }
             Message::Drag(position) => self.dragging = Some(position),
             Message::DragOver(position) => {

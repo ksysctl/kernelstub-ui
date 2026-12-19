@@ -54,9 +54,9 @@ fn adds_nothing_if_one_option_is_rejected() {
 #[test]
 fn removed_options_can_be_put_back() {
     let mut state = state();
-    state.update(Message::Remove("quiet".into()));
+    state.update(Message::Remove(0));
     assert_eq!(state.wanted, ["splash"]);
-    state.update(Message::PutBack("quiet".into()));
+    state.update(Message::PutBack(0));
     assert!(!state.changed());
 }
 
@@ -106,7 +106,7 @@ fn ignores_input_while_applying() {
     add(&mut state, "nomodeset");
     state.update(Message::Apply);
     assert_eq!(state.update(Message::Apply), None);
-    state.update(Message::Remove("quiet".into()));
+    state.update(Message::Remove(0));
     assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
 }
 
@@ -193,7 +193,7 @@ fn dragging_changes_the_order() {
 fn removing_while_dragging_ends_the_drag() {
     let mut state = state();
     state.update(Message::Drag(1));
-    state.update(Message::Remove("splash".into()));
+    state.update(Message::Remove(1));
     state.update(Message::DragOver(0));
     assert_eq!(state.wanted, ["quiet"]);
 }
@@ -222,4 +222,28 @@ fn rows_do_not_jump_while_dragging() {
 
     state.update(Message::Drop);
     assert!(state.conflicts.is_empty());
+}
+
+#[test]
+fn removes_and_restores_each_duplicate_on_its_own() {
+    let config = r#"{"default": {"kernel_options": ["a", "b", "a"]}}"#;
+    let boot = BootOptions::parse(config, "ro a b a").unwrap();
+    let new = || State::new(Ok(boot.clone()), Vec::new());
+    for (position, left) in [(0, ["b", "a"]), (2, ["a", "b"])] {
+        let mut state = new();
+        state.update(Message::Remove(position));
+        assert_eq!(state.wanted, left);
+        state.update(Message::PutBack(position));
+        assert_eq!(state.wanted, ["a", "b", "a"]);
+        assert!(!state.changed());
+    }
+}
+
+#[test]
+fn ignores_a_stale_position() {
+    let mut state = state();
+    state.update(Message::Remove(5));
+    state.update(Message::PutBack(5));
+    state.update(Message::PutBack(0));
+    assert_eq!(state.wanted, ["quiet", "splash"]);
 }

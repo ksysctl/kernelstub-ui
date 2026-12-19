@@ -29,8 +29,11 @@ pub struct Fix {
 pub fn conflicts(options: &[String]) -> Vec<Conflict> {
     let mut found = Vec::new();
     let last = |key: &str| options.iter().rposition(|o| name(o) == key);
-    let without = |unwanted: &dyn Fn(&String) -> bool| -> Vec<String> {
-        options.iter().filter(|o| !unwanted(o)).cloned().collect()
+    let without = |unwanted: &dyn Fn(usize, &String) -> bool| -> Vec<String> {
+        let kept = options.iter().enumerate();
+        kept.filter(|(i, o)| !unwanted(*i, o))
+            .map(|(_, o)| o.clone())
+            .collect()
     };
     let mut add = |problem: String, fix: Option<(String, Vec<String>)>| {
         let fix = fix.map(|(label, options)| Fix { label, options });
@@ -41,9 +44,8 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
         if options.iter().filter(|o| name(o) == key).count() > 1
             && let Some(kept) = last(key)
         {
+            let fixed = without(&|i, o| name(o) == key && i != kept);
             let kept = &options[kept];
-            let mut fixed = without(&|o| name(o) == key && o != kept);
-            fixed.dedup();
             add(
                 format!("{key} is set more than once. Only the last one, {kept}, is used."),
                 Some((format!("Keep only {kept}"), fixed)),
@@ -59,7 +61,7 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
                 format!("{status} keeps service messages on screen, even with quiet."),
                 Some((
                     format!("Remove {status}"),
-                    without(&|o| name(o) == "systemd.show_status" && is_on(o)),
+                    without(&|_, o| name(o) == "systemd.show_status" && is_on(o)),
                 )),
             );
         }
@@ -80,7 +82,7 @@ pub fn conflicts(options: &[String]) -> Vec<Conflict> {
         if options.iter().any(|o| o == "debug") {
             add(
                 "debug shows more startup messages, while quiet hides them.".into(),
-                Some(("Remove debug".into(), without(&|o| o == "debug"))),
+                Some(("Remove debug".into(), without(&|_, o| o == "debug"))),
             );
         }
     }
