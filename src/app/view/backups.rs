@@ -56,7 +56,11 @@ pub fn delete(state: &State) -> Option<Element<'_, Message>> {
         .title(title)
         .body("This cannot be undone. Your current boot options do not change.")
         .primary_action(button::destructive("Delete").on_press(Message::ConfirmDelete))
-        .secondary_action(button::standard("Cancel").on_press(Message::Cancel));
+        .secondary_action(
+            button::standard("Cancel")
+                .id(super::cancel_id())
+                .on_press(Message::Cancel),
+        );
     let name = |name| text::body(name).wrapping(Wrapping::WordOrGlyph);
     Some(match state.deleting() {
         [only] => dialog.control(name(only.as_str())).into(),
