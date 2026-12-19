@@ -3,6 +3,7 @@
 use kernelstub_ui::app::{Message, Request, State};
 use kernelstub_ui::apply::{Backup, Outcome, Saved};
 use kernelstub_ui::boot::BootOptions;
+use kernelstub_ui::edit::rows;
 
 /// Starts with `quiet splash` saved.
 fn state() -> State {
@@ -320,4 +321,77 @@ fn managed_saved_options_cannot_be_removed_or_dragged() {
     state.update(Message::Drag(1));
     state.update(Message::DragOver(0));
     assert_eq!(state.wanted, ["quiet", "root=old"]);
+}
+
+/// `quiet quiet splash` saved, but only `quiet splash` running: the second copy is active.
+fn adjacent() -> State {
+    let config = r#"{"default": {"kernel_options": ["quiet", "quiet", "splash"]}}"#;
+    let boot = BootOptions::parse(config, "ro quiet splash").unwrap();
+    State::new(Ok(boot), Vec::new())
+}
+
+fn shown(state: &State) -> Vec<(Option<usize>, Option<usize>)> {
+    rows(&state.saved(), &state.wanted, &state.removed)
+        .iter()
+        .map(|r| (r.saved, r.wanted))
+        .collect()
+}
+
+#[test]
+fn removing_an_adjacent_copy_keeps_which_one_it_was() {
+    let mut state = adjacent();
+    assert!(!state.boot.as_ref().unwrap().configured[0].active);
+    assert!(state.boot.as_ref().unwrap().configured[1].active);
+    state.update(Message::Remove(0));
+    assert_eq!(
+        shown(&state),
+        [(Some(0), None), (Some(1), Some(0)), (Some(2), Some(1))]
+    );
+    state.update(Message::PutBack(0));
+    assert!(!state.changed());
+
+    state.update(Message::Remove(1));
+    assert_eq!(
+        shown(&state),
+        [(Some(0), Some(0)), (Some(1), None), (Some(2), Some(1))]
+    );
+    state.update(Message::PutBack(1));
+    assert!(!state.changed());
+}
+
+#[test]
+fn undoes_both_adjacent_copies_in_any_order() {
+    for order in [[0, 1], [1, 0]] {
+        let mut state = adjacent();
+        state.update(Message::Remove(0));
+        state.update(Message::Remove(0));
+        assert_eq!(state.wanted, ["splash"]);
+        for position in order {
+            state.update(Message::PutBack(position));
+        }
+        assert!(!state.changed(), "undo order {order:?}");
+    }
+}
+
+#[test]
+fn a_removed_copy_typed_back_pairs_with_its_row() {
+    let mut state = adjacent();
+    state.update(Message::Remove(0));
+    state.update(Message::Remove(0));
+    add(&mut state, "quiet");
+    assert_eq!(state.wanted, ["splash", "quiet"]);
+    let rows = shown(&state);
+    assert_eq!(rows.iter().filter(|r| r.1.is_none()).count(), 1);
+    assert_eq!(rows.iter().filter(|r| r.0.is_none()).count(), 0);
+}
+
+#[test]
+fn a_dropped_hint_is_forgotten() {
+    let mut state = adjacent();
+    state.update(Message::Remove(0));
+    state.update(Message::Fix(list(&["quiet", "splash"])));
+    assert!(state.removed.is_empty());
+    state.update(Message::Remove(0));
+    state.update(Message::Discard);
+    assert!(state.removed.is_empty());
 }

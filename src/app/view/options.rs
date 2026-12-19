@@ -11,7 +11,7 @@ use std::borrow::Cow;
 /// The options in order, including removed ones, and a field to add more.
 pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Message> {
     let mut section = settings::section().title("Your options");
-    for r in rows(&state.saved(), &state.wanted) {
+    for r in rows(&state.saved(), &state.wanted, &state.removed) {
         let Some(position) = r.wanted else {
             let undo = ("Undo", Message::PutBack(r.saved.unwrap_or_default()));
             section = section.add(row(r.option, "Will be removed", Some(undo)));
