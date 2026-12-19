@@ -4,5 +4,5 @@ mod backup;
 mod command;
 mod kernelstub;
 
-pub use backup::{Backup, Backups, SHOWN, check_with, list_with};
+pub use backup::{Backup, Backups, SHOWN, check_with, list_entries, list_with};
 pub use kernelstub::{Kernelstub, Outcome, Saved};
