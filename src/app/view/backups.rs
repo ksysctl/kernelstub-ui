@@ -1,7 +1,9 @@
+use super::item::item;
 use crate::app::{Message, State};
 use crate::apply::{Backup, Backups, SHOWN};
 use cosmic::Element;
 use cosmic::iced::Length;
+use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, settings, text};
 
 /// The newest backups, and a way to delete the rest.
@@ -38,10 +40,7 @@ fn row(backup: &Backup, busy: bool) -> Element<'_, Message> {
         .push(button::standard("Restore").on_press_maybe((!busy).then_some(restore)))
         .push(button::standard("Delete").on_press_maybe((!busy).then_some(delete)))
         .spacing(8);
-    settings::item::builder(backup.name.as_str())
-        .description(backup.options.join(" "))
-        .control(buttons)
-        .into()
+    item(backup.name.as_str(), backup.options.join(" "), buttons)
 }
 
 /// The confirmation before backups are deleted.
@@ -52,20 +51,21 @@ pub fn delete(state: &State) -> Option<Element<'_, Message>> {
         count => format!("Delete {count} backups?"),
     };
     let dialog = widget::dialog()
+        .width(Length::Fill)
+        .max_width(570.)
         .title(title)
         .body("This cannot be undone. Your current boot options do not change.")
         .primary_action(button::destructive("Delete").on_press(Message::ConfirmDelete))
         .secondary_action(button::standard("Cancel").on_press(Message::Cancel));
+    let name = |name| text::body(name).wrapping(Wrapping::WordOrGlyph);
     Some(match state.deleting() {
-        [name] => dialog.control(text::body(name.as_str())).into(),
+        [only] => dialog.control(name(only.as_str())).into(),
         names => {
-            let rows: Vec<Element<'_, Message>> = names
-                .iter()
-                .map(|n| text::body(n.as_str()).into())
-                .collect();
-            let list = widget::column::with_children(rows);
+            let names: Vec<Element<'_, Message>> =
+                names.iter().map(|n| name(n.as_str()).into()).collect();
+            let list = widget::scrollable(widget::column::with_children(names));
             dialog
-                .control(widget::scrollable(list).height(Length::Fixed(160.)))
+                .control(widget::container(list.width(Length::Fill)).max_height(160.))
                 .into()
         }
     })

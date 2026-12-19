@@ -1,30 +1,30 @@
 use crate::app::{Message, State};
 use crate::apply::Kernelstub;
 use cosmic::Element;
-use cosmic::iced::widget::text::LineHeight;
+use cosmic::iced::widget::text::{LineHeight, Wrapping};
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, text};
 
 const COLLAPSED_HEIGHT: f32 = 100.;
 const EXPANDED_HEIGHT: f32 = 300.;
 
-/// What applying the pending changes will do.
+/// What applying the pending changes will do. It does not scroll by itself, as the review does.
 pub fn plan(state: &State) -> Element<'_, Message> {
     let wanted = state.reviewed().unwrap_or(&state.wanted);
     let steps = match Kernelstub::system() {
         Ok(kernelstub) => kernelstub.plan(&state.saved(), wanted),
         Err(reason) => vec![reason],
     };
-    expandable(state, steps.join("\n"))
+    expandable(state, steps.join("\n"), false)
 }
 
 /// What kernelstub printed during the last change.
 pub fn log(state: &State) -> Element<'_, Message> {
-    expandable(state, state.log.trim().to_owned())
+    expandable(state, state.log.trim().to_owned(), true)
 }
 
-/// A checkbox that shows or hides `details`, and a button to resize their box.
-fn expandable(state: &State, details: String) -> Element<'_, Message> {
+/// A checkbox that shows or hides `details`, and a button to resize their box if it `scrolls`.
+fn expandable(state: &State, details: String, scrolls: bool) -> Element<'_, Message> {
     let (label, height) = if state.expand_details {
         ("Collapse", EXPANDED_HEIGHT)
     } else {
@@ -40,24 +40,35 @@ fn expandable(state: &State, details: String) -> Element<'_, Message> {
             )
             .width(Length::Fill),
         )
-        .push_maybe(state.show_details.then_some(resize))
+        .push_maybe((state.show_details && scrolls).then_some(resize))
         .align_y(Alignment::Center);
 
     widget::column::with_capacity(2)
         .push(header)
-        .push_maybe(state.show_details.then(|| scroll_box(details, height)))
+        .push_maybe(
+            state
+                .show_details
+                .then(|| scroll_box(details, height, scrolls)),
+        )
         .spacing(8)
         .into()
 }
 
-/// Small text that scrolls when it is taller than `max_height`.
-fn scroll_box<'a>(details: String, max_height: f32) -> Element<'a, Message> {
+/// Small text that scrolls when it is taller than `max_height`, or all of it if not `scrolls`.
+fn scroll_box<'a>(details: String, max_height: f32, scrolls: bool) -> Element<'a, Message> {
     let text = text::monotext(details)
         .size(10)
         .line_height(LineHeight::Absolute(14.into()))
+        .wrapping(Wrapping::WordOrGlyph)
         .width(Length::Fill);
     // The padding keeps the text clear of the scroll bar.
     let content = widget::container(text).padding([8, 16, 8, 8]);
+    if !scrolls {
+        return widget::container(content)
+            .class(cosmic::theme::Container::Card)
+            .width(Length::Fill)
+            .into();
+    }
     widget::container(widget::scrollable(content).width(Length::Fill))
         .class(cosmic::theme::Container::Card)
         .width(Length::Fill)

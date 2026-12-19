@@ -3,6 +3,7 @@
 mod backups;
 mod bars;
 mod details;
+mod item;
 mod options;
 mod review;
 mod sections;

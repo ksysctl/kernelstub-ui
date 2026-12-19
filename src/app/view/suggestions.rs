@@ -1,3 +1,4 @@
+use super::item::item;
 use crate::app::{Message, State};
 use crate::edit::Conflict;
 use cosmic::Element;
@@ -18,13 +19,12 @@ pub fn suggestions(state: &State) -> Option<Element<'_, Message>> {
 
 fn row(conflict: &Conflict, busy: bool) -> Element<'_, Message> {
     match &conflict.fix {
-        Some(fix) => settings::item::builder(conflict.problem.as_str())
-            .description(format!("Result: {}", fix.options.join(" ")))
-            .control(
-                button::standard(fix.label.as_str())
-                    .on_press_maybe((!busy).then(|| Message::Fix(fix.options.clone()))),
-            )
-            .into(),
+        Some(fix) => item(
+            conflict.problem.as_str(),
+            format!("Result: {}", fix.options.join(" ")),
+            button::standard(fix.label.as_str())
+                .on_press_maybe((!busy).then(|| Message::Fix(fix.options.clone()))),
+        ),
         None => text::body(conflict.problem.as_str()).into(),
     }
 }

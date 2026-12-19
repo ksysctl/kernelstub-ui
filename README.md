@@ -103,6 +103,15 @@ Tests are in `tests/`, with one file per module. They use a stand-in for kernels
 never touch the real configuration.
 Coding agents should follow [AGENTS.md](AGENTS.md).
 
+The layout is not covered by tests. After changing a view, check it by hand with 30 changes, long
+option values (no spaces), warnings, a long backup name and a long text in the add field, at
+720x640 and 600x480, at normal and increased text scale, using a fake backend and never applying:
+
+- The review dialog scrolls its changes and plan; Apply and Cancel and the boot-risk notice stay visible
+- Tab reaches Apply and Cancel, and Cancel (or Escape) closes the dialog after scrolling to the last change
+- Long options and backup names wrap and nothing runs under a button
+- The footer buttons and the add field stay usable
+
 | Folder | Purpose |
 |---|---|
 | `src/app/` | The window: its state, messages and drawing code (`view/`) |

@@ -1,3 +1,4 @@
+use super::item::item;
 use crate::app::{Message, State};
 use crate::boot::{BootOptions, is_system};
 use crate::describe::describe;
@@ -107,8 +108,5 @@ pub fn row<'a>(
         .push_maybe(action.map(|(label, message)| button::standard(label).on_press_maybe(message)))
         .spacing(12)
         .align_y(Alignment::Center);
-    settings::item::builder(option)
-        .description(description)
-        .control(control)
-        .into()
+    item(option, description, control)
 }
