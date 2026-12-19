@@ -1,5 +1,6 @@
 use super::{Backup, backup, command};
 use crate::boot::{CONFIG_PATH, saved_options};
+use crate::edit::check_list;
 use std::path::PathBuf;
 use std::{env, fs};
 
@@ -110,6 +111,7 @@ impl Kernelstub {
             outcome.saved = Saved::Different;
             return Err("The saved options changed in the meantime. Reload and try again.".into());
         }
+        check_list(&saved, wanted)?;
         backup::save(&self.backups, &config)?;
 
         let finished = command::run(&self.full_command(expected, wanted), &mut outcome.log)?;

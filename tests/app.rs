@@ -285,3 +285,39 @@ fn ignores_a_stale_position() {
     state.update(Message::PutBack(0));
     assert_eq!(state.wanted, ["quiet", "splash"]);
 }
+
+#[test]
+fn restoring_a_bad_backup_shows_why_and_keeps_the_draft() {
+    for bad in ["root=example", "initrd=x", "ro", "a=\"b\""] {
+        let mut state = state();
+        add(&mut state, "nomodeset");
+        state.update(Message::Restore(list(&["splash", bad])));
+        assert!(state.notice.is_some(), "{bad}");
+        assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
+        assert!(!state.reviewing);
+    }
+}
+
+#[test]
+fn restoring_a_valid_backup_with_an_unchanged_legacy_entry_works() {
+    let config = r#"{"default": {"kernel_options": ["root=old", "quiet"]}}"#;
+    let boot = BootOptions::parse(config, "ro quiet").unwrap();
+    let mut state = State::new(Ok(boot), Vec::new());
+    state.update(Message::Restore(list(&["root=old", "quiet", "nomodeset"])));
+    assert!(state.reviewing);
+    assert_eq!(state.wanted, ["root=old", "quiet", "nomodeset"]);
+}
+
+#[test]
+fn managed_saved_options_cannot_be_removed_or_dragged() {
+    let config = r#"{"default": {"kernel_options": ["root=old", "quiet"]}}"#;
+    let boot = BootOptions::parse(config, "ro quiet").unwrap();
+    let mut state = State::new(Ok(boot), Vec::new());
+    state.update(Message::Remove(0));
+    state.update(Message::Drag(0));
+    assert_eq!(state.wanted, ["root=old", "quiet"]);
+    assert_eq!(state.dragging, None);
+    state.update(Message::Drag(1));
+    state.update(Message::DragOver(0));
+    assert_eq!(state.wanted, ["quiet", "root=old"]);
+}

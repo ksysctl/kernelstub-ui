@@ -1,4 +1,4 @@
-use kernelstub_ui::edit::{Changes, check_new, conflicts, put_back, rows};
+use kernelstub_ui::edit::{Changes, check_list, check_new, conflicts, put_back, rows};
 
 fn list(options: &[&str]) -> Vec<String> {
     options.iter().map(|o| (*o).to_owned()).collect()
@@ -234,4 +234,36 @@ fn review_warns_about_conflicts() {
         .len(),
         1
     );
+}
+
+#[test]
+fn rejects_new_bad_options_in_a_list() {
+    for bad in ["root=x", "initrd=x", "ro", "a=\"b\"", "-x"] {
+        let wanted = list(&["quiet", bad]);
+        let error = check_list(&list(&["quiet"]), &wanted).unwrap_err();
+        assert!(error.contains(bad), "{error}");
+    }
+}
+
+#[test]
+fn rejects_an_extra_copy_in_a_list() {
+    let saved = list(&["quiet", "splash"]);
+    let error = check_list(&saved, &list(&["quiet", "splash", "quiet"])).unwrap_err();
+    assert_eq!(error, "quiet is already in the list.");
+    assert!(check_list(&saved, &list(&["nomodeset", "nomodeset"])).is_err());
+}
+
+#[test]
+fn keeps_unchanged_legacy_options_in_a_list() {
+    let saved = list(&["root=old", "ro", "quiet", "quiet"]);
+    assert!(check_list(&saved, &saved).is_ok());
+    assert!(check_list(&saved, &list(&["quiet", "ro", "quiet", "root=old"])).is_ok());
+    assert!(check_list(&saved, &list(&["quiet"])).is_ok());
+    assert!(check_list(&saved, &list(&["root=new"])).is_err());
+}
+
+#[test]
+fn accepts_a_valid_list_and_distinct_values_of_a_key() {
+    let saved = list(&["quiet"]);
+    assert!(check_list(&saved, &list(&["splash", "loglevel=3", "loglevel=4"])).is_ok());
 }
