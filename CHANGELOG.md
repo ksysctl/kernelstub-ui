@@ -14,6 +14,9 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- While applying or deleting backups the window does one thing at a time: controls that change
+  something look disabled and do nothing, the footer says what is running, and a late or
+  repeated result can no longer overwrite newer backups or messages
 - Restoring a backup, and applying, now refuse new managed, malformed or repeated options and
   name the one at fault. Managed options that are already saved cannot be removed or dragged
 - Backups are made private to your user (folder `0700`, files `0600`); existing folders are not changed

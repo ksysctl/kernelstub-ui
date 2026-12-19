@@ -27,7 +27,10 @@ pub fn page(state: &State) -> Element<'_, Message> {
             .spacing(8)
             .align_y(Alignment::Center);
         if state.reload_offered {
-            row = row.push(button::standard("Reload").on_press(Message::Reload));
+            row = row.push(
+                button::standard("Reload")
+                    .on_press_maybe((!state.busy()).then_some(Message::Reload)),
+            );
         }
         sections.push(row.into());
     }

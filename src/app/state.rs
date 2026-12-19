@@ -1,16 +1,7 @@
-use super::Message;
+use super::{Activity, Message, Review};
 use crate::apply::{Backup, Kernelstub, Outcome, Saved};
 use crate::boot::{BootOptions, is_system, split};
 use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
-
-/// What the confirmation is about.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Review {
-    /// The pending changes.
-    Draft,
-    /// The options of a backup, which leave the pending changes alone until applied.
-    Restore(Vec<String>),
-}
 
 /// What the window shows, without any drawing.
 #[derive(Debug)]
@@ -32,10 +23,7 @@ pub struct State {
     pub show_details: bool,
     /// Whether the details box is tall.
     pub expand_details: bool,
-    pub review: Option<Review>,
-    pub applying: bool,
-    /// Names of the backups to delete once confirmed.
-    pub deleting: Vec<String>,
+    pub activity: Activity,
 }
 
 /// Work to do in the background.
@@ -62,9 +50,7 @@ impl State {
             reload_offered: false,
             show_details: false,
             expand_details: false,
-            review: None,
-            applying: false,
-            deleting: Vec::new(),
+            activity: Activity::Idle,
         };
         state.wanted = state.saved();
         state.conflicts = conflicts(&state.wanted);
@@ -94,15 +80,53 @@ impl State {
 
     /// The options being reviewed: the pending changes or the backup to restore.
     pub fn reviewed(&self) -> Option<&[String]> {
-        match self.review.as_ref()? {
-            Review::Draft => Some(&self.wanted),
-            Review::Restore(options) => Some(options),
+        match &self.activity {
+            Activity::Reviewing(Review::Draft) => Some(&self.wanted),
+            Activity::Reviewing(Review::Restore(options)) => Some(options),
+            _ => None,
+        }
+    }
+
+    /// Whether kernelstub is running. Nothing may change meanwhile.
+    pub fn busy(&self) -> bool {
+        matches!(self.activity, Activity::Applying | Activity::Deleting)
+    }
+
+    /// Whether a confirmation is open.
+    pub fn dialog_open(&self) -> bool {
+        matches!(
+            self.activity,
+            Activity::Reviewing(_) | Activity::ConfirmingDelete(_)
+        )
+    }
+
+    /// The names of the backups waiting for confirmation to be deleted.
+    pub fn deleting(&self) -> &[String] {
+        match &self.activity {
+            Activity::ConfirmingDelete(names) => names,
+            _ => &[],
         }
     }
 
     pub fn update(&mut self, message: Message) -> Option<Request> {
-        // Nothing may change while kernelstub is running.
-        if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(..)) {
+        if self.busy()
+            && !matches!(
+                message,
+                Message::ShowDetails(_)
+                    | Message::ExpandDetails(_)
+                    | Message::Applied(_)
+                    | Message::Deleted(..)
+            )
+        {
+            return None;
+        }
+        // A completion only counts for the operation it belongs to.
+        let stale = match message {
+            Message::Applied(_) => self.activity != Activity::Applying,
+            Message::Deleted(..) => self.activity != Activity::Deleting,
+            _ => false,
+        };
+        if stale {
             return None;
         }
         if !matches!(
@@ -142,31 +166,36 @@ impl State {
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
-            Message::Review => self.review = Some(Review::Draft),
-            Message::Cancel => {
-                self.review = None;
-                self.deleting.clear();
-            }
-            Message::Apply => {
-                let review = self.review.take()?;
-                // The reviewed options are kept as pending changes in case this fails.
-                if let Review::Restore(options) = review {
-                    self.wanted = options;
-                    self.conflicts = conflicts(&self.wanted);
+            Message::Review => self.activity = Activity::Reviewing(Review::Draft),
+            Message::Cancel => self.activity = Activity::Idle,
+            // Only a review can be applied, and only once.
+            Message::Apply => match std::mem::replace(&mut self.activity, Activity::Applying) {
+                Activity::Reviewing(review) => {
+                    // The reviewed options are kept as pending changes in case this fails.
+                    if let Review::Restore(options) = review {
+                        self.wanted = options;
+                        self.conflicts = conflicts(&self.wanted);
+                    }
+                    self.reload_offered = false;
+                    return Some(Request::Apply {
+                        saved: self.saved(),
+                        wanted: self.wanted.clone(),
+                    });
                 }
-                self.reload_offered = false;
-                self.applying = true;
-                return Some(Request::Apply {
-                    saved: self.saved(),
-                    wanted: self.wanted.clone(),
-                });
-            }
+                other => self.activity = other,
+            },
             Message::Applied(outcome) => self.finish(outcome),
-            Message::Delete(names) => self.deleting = names,
+            Message::Delete(names) => self.activity = Activity::ConfirmingDelete(names),
             Message::ConfirmDelete => {
-                return Some(Request::DeleteBackups(std::mem::take(&mut self.deleting)));
+                match std::mem::replace(&mut self.activity, Activity::Deleting) {
+                    Activity::ConfirmingDelete(names) => {
+                        return Some(Request::DeleteBackups(names));
+                    }
+                    other => self.activity = other,
+                }
             }
             Message::Deleted(backups, result) => {
+                self.activity = Activity::Idle;
                 if let Some(backups) = backups {
                     self.backups = backups;
                 }
@@ -225,12 +254,12 @@ impl State {
         } else if options == self.saved() {
             self.notice = Some("That backup matches the saved options.".into());
         } else {
-            self.review = Some(Review::Restore(options));
+            self.activity = Activity::Reviewing(Review::Restore(options));
         }
     }
 
     fn finish(&mut self, outcome: Outcome) {
-        self.applying = false;
+        self.activity = Activity::Idle;
         self.notice = Some(match outcome.result {
             Ok(()) => {
                 self.reload();

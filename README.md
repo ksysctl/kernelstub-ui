@@ -26,6 +26,8 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 - Checks restored options like added ones: new managed, quoted, malformed or repeated options are
   refused. Options that are already saved are accepted as they are
 - Asks for an administrator password only when you apply a change
+- Does one thing at a time: while applying or deleting backups, everything that changes something
+  is disabled and the footer says what is running. Scrolling and details stay usable
 
 `root`, `initrd` and `ro` are managed by the system, so the app shows them but
 does not let you change them.
