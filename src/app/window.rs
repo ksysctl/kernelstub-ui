@@ -88,10 +88,7 @@ fn start(request: Request) -> Task<Message> {
         match request {
             Request::Apply { saved, wanted } => {
                 let outcome = in_background(move |k| Ok(k.apply(&saved, &wanted))).await;
-                Message::Applied(outcome.unwrap_or_else(|reason| Outcome {
-                    result: Err(reason),
-                    log: String::new(),
-                }))
+                Message::Applied(outcome.unwrap_or_else(Outcome::stopped))
             }
             Request::DeleteBackups(names) => {
                 match in_background(move |k| Ok(k.delete_backups(&names))).await {

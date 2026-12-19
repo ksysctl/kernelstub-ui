@@ -20,6 +20,11 @@ Notable changes to this project. The format follows
 - Links and folders in the backups folder are ignored
 - Options that appear more than once: removing or undoing one copy no longer affects the others
   or reports a new order, and keeping the last value of a conflict leaves other options alone
+- After a failed change the app reads the saved options again and says whether they are
+  unchanged, as requested or different, offers a Reload button and keeps the log
+- A command that exits with an error is always shown as a failure, and exit codes 126 and
+  127 no longer claim that authorization was refused or that nothing changed
+- The real command is run with the full path `/usr/bin/pkexec`
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18

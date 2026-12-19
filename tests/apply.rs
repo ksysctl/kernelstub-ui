@@ -1,6 +1,6 @@
 //! These run a shell script in place of kernelstub, inside a temporary folder.
 
-use kernelstub_ui::apply::Kernelstub;
+use kernelstub_ui::apply::{Kernelstub, Outcome, Saved};
 use kernelstub_ui::boot::saved_options;
 use std::fs;
 use tempfile::TempDir;
@@ -28,10 +28,12 @@ impl Fixture {
         Self { folder, stub }
     }
 
+    fn outcome(&self, wanted: &[&str]) -> Outcome {
+        self.stub.apply(&list(&["quiet", "splash"]), &list(wanted))
+    }
+
     fn apply(&self, wanted: &[&str]) -> Result<(), String> {
-        self.stub
-            .apply(&list(&["quiet", "splash"]), &list(wanted))
-            .result
+        self.outcome(wanted).result
     }
 
     fn saved(&self) -> Vec<String> {
@@ -71,18 +73,113 @@ fn notices_when_nothing_was_saved() {
 }
 
 #[test]
-fn reports_refused_authorization() {
+fn does_not_claim_authorization_was_refused() {
     for script in ["exit 126", "exit 127"] {
-        let error = Fixture::new(script).apply(&["quiet"]).unwrap_err();
-        assert!(error.contains("Not authorized"), "{error}");
+        let outcome = Fixture::new(script).outcome(&["quiet"]);
+        let error = outcome.result.unwrap_err();
+        assert!(error.contains("may have been refused"), "{error}");
+        assert!(
+            error.ends_with("The saved options did not change."),
+            "{error}"
+        );
+        assert_eq!(outcome.saved, Saved::Unchanged);
     }
+}
+
+#[test]
+fn a_status_of_126_is_a_failure_even_if_the_options_were_saved() {
+    let outcome = Fixture::new(&format!("{SAVE}; exit 126")).outcome(&["quiet"]);
+    let error = outcome.result.unwrap_err();
+    assert!(error.contains("may have been refused"), "{error}");
+    assert!(error.contains("The new options were saved, but kernelstub reported a problem"));
+    assert!(!error.contains("EFI"), "{error}");
+    assert_eq!(outcome.saved, Saved::Requested);
 }
 
 #[test]
 fn reports_why_kernelstub_failed() {
     let script = "echo first >&2; echo 'disk full' >&2; exit 170";
-    let error = Fixture::new(script).apply(&["quiet"]).unwrap_err();
-    assert_eq!(error, "kernelstub failed: disk full");
+    let outcome = Fixture::new(script).outcome(&["quiet"]);
+    assert_eq!(
+        outcome.result.unwrap_err(),
+        "kernelstub failed: disk full. The saved options did not change."
+    );
+    assert_eq!(outcome.saved, Saved::Unchanged);
+}
+
+#[test]
+fn a_failure_without_a_message_names_the_exit_status() {
+    let error = Fixture::new("exit 170").apply(&["quiet"]).unwrap_err();
+    assert!(
+        error.starts_with("kernelstub failed with exit status 170."),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_failure_after_saving_is_still_a_failure() {
+    let outcome = Fixture::new(&format!("{SAVE}; echo oops >&2; exit 170")).outcome(&["quiet"]);
+    let error = outcome.result.unwrap_err();
+    assert!(error.contains("kernelstub failed: oops."), "{error}");
+    assert!(error.contains("The new options were saved, but kernelstub reported a problem"));
+    assert_eq!(outcome.saved, Saved::Requested);
+}
+
+#[test]
+fn reports_unexpected_options() {
+    let script = r#"echo '{"default": {"kernel_options": ["other"]}}' > "$0"; exit 170"#;
+    let outcome = Fixture::new(script).outcome(&["quiet"]);
+    let error = outcome.result.unwrap_err();
+    assert!(error.contains("different from both"), "{error}");
+    assert_eq!(outcome.saved, Saved::Different);
+}
+
+#[test]
+fn reports_a_configuration_that_cannot_be_checked() {
+    for script in ["echo broken > \"$0\"; exit 170", "rm \"$0\"; exit 0"] {
+        let outcome = Fixture::new(script).outcome(&["quiet"]);
+        let error = outcome.result.unwrap_err();
+        assert!(
+            error.ends_with("The saved options could not be checked."),
+            "{error}"
+        );
+        assert_eq!(outcome.saved, Saved::Unknown);
+    }
+}
+
+#[test]
+fn success_without_saving_says_nothing_changed() {
+    let outcome = Fixture::new("exit 0").outcome(&["quiet"]);
+    assert!(
+        outcome
+            .result
+            .unwrap_err()
+            .ends_with("The saved options did not change.")
+    );
+    assert_eq!(outcome.saved, Saved::Unchanged);
+}
+
+#[test]
+fn an_unchanged_request_counts_as_unchanged_not_requested() {
+    let outcome = Fixture::new("exit 170").outcome(&["quiet", "splash"]);
+    assert!(outcome.result.is_err());
+    assert_eq!(outcome.saved, Saved::Unchanged);
+}
+
+#[test]
+fn a_command_that_cannot_start_changes_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let config = folder.path().join("configuration");
+    fs::write(&config, r#"{"default": {"kernel_options": ["quiet"]}}"#).unwrap();
+    let missing = folder.path().join("missing");
+    let stub = Kernelstub::new(
+        config,
+        folder.path().join("backups"),
+        vec![missing.display().to_string()],
+    );
+    let outcome = stub.apply(&list(&["quiet"]), &list(&[]));
+    assert!(outcome.result.unwrap_err().starts_with("Could not run"));
+    assert_eq!(outcome.saved, Saved::Unchanged);
 }
 
 #[test]
@@ -90,6 +187,7 @@ fn stops_if_the_configuration_changed() {
     let test = Fixture::new(SAVE);
     let outcome = test.stub.apply(&list(&["other"]), &list(&["quiet"]));
     assert!(outcome.result.is_err());
+    assert_eq!(outcome.saved, Saved::Different);
     assert_eq!(test.saved(), ["quiet", "splash"]);
     assert!(test.stub.backups().is_empty());
 }
@@ -137,7 +235,8 @@ fn keeps_what_kernelstub_printed_even_on_failure() {
             .stub
             .apply(&list(&["quiet", "splash"]), &list(&["quiet"]));
         assert_eq!(outcome.result.is_ok(), worked);
-        assert_eq!(outcome.log, "step\n");
+        let status = if worked { "" } else { "Exit status: 1\n" };
+        assert_eq!(outcome.log, format!("step\n{status}"));
     }
 }
 
@@ -270,4 +369,15 @@ fn new_backups_are_private_and_old_folders_are_left_alone() {
     fs::set_permissions(&existing, fs::Permissions::from_mode(0o755)).unwrap();
     other.apply(&["quiet"]).unwrap();
     assert_eq!(mode(&existing), 0o755);
+}
+
+#[test]
+fn the_real_command_uses_absolute_paths() {
+    let plan = Kernelstub::system()
+        .unwrap()
+        .plan(&list(&["quiet"]), &list(&["quiet", "a=1"]));
+    assert_eq!(
+        plan[1],
+        "Run: /usr/bin/pkexec /usr/bin/kernelstub '--options=quiet a=1' -vv"
+    );
 }

@@ -1,5 +1,5 @@
 use super::Message;
-use crate::apply::{Backup, Kernelstub, Outcome};
+use crate::apply::{Backup, Kernelstub, Outcome, Saved};
 use crate::boot::{BootOptions, split};
 use crate::edit::{Conflict, check_new, conflicts, put_back};
 
@@ -18,6 +18,8 @@ pub struct State {
     pub notice: Option<String>,
     /// What kernelstub printed during the last change.
     pub log: String,
+    /// Whether the last change failed after the saved options may have changed.
+    pub reload_offered: bool,
     pub show_details: bool,
     /// Whether the details box is tall.
     pub expand_details: bool,
@@ -48,6 +50,7 @@ impl State {
             input: String::new(),
             notice: None,
             log: String::new(),
+            reload_offered: false,
             show_details: false,
             expand_details: false,
             reviewing: false,
@@ -127,6 +130,7 @@ impl State {
             }
             Message::Apply => {
                 self.reviewing = false;
+                self.reload_offered = false;
                 self.applying = true;
                 return Some(Request::Apply {
                     saved: self.saved(),
@@ -153,11 +157,17 @@ impl State {
         None
     }
 
-    /// Keeps what is being typed and how details are shown.
+    /// Keeps what is being typed and how details are shown, and the log of a failed change.
     fn reload(&mut self) {
         let input = std::mem::take(&mut self.input);
+        let log = if self.reload_offered {
+            std::mem::take(&mut self.log)
+        } else {
+            String::new()
+        };
         *self = Self {
             input,
+            log,
             show_details: self.show_details,
             expand_details: self.expand_details,
             ..Self::load()
@@ -193,7 +203,11 @@ impl State {
                 "Saved. Restart to use the new options.".into()
             }
             // Pending changes are kept, so they can be tried again.
-            Err(reason) => reason,
+            Err(reason) => {
+                // Unless the saved options are not the old ones, then they are out of date.
+                self.reload_offered = outcome.saved != Saved::Unchanged;
+                reason
+            }
         });
         self.log = outcome.log;
     }

@@ -51,9 +51,13 @@ cargo run --example show
    (or under `$XDG_STATE_HOME`, if set). If that fails, it stops. New backup
    folders and files are private to your user (`0700` and `0600`); a folder that
    already exists keeps its permissions.
-3. It runs `kernelstub --options=… -vv` through `pkexec` with the complete list.
+3. It runs `kernelstub --options=… -vv` through `/usr/bin/pkexec` with the complete list.
    To remove every option it uses `--delete-options=…` instead.
-4. It reads the configuration again to confirm that the options were saved.
+4. It reads the configuration again, even if the command failed, to confirm that the
+   options were saved. A command that exits with an error is reported as a failure, and the
+   message says whether the saved options are unchanged, as requested, different from both
+   or could not be checked. In the last three cases the app offers a Reload button and
+   keeps the log. The boot entries themselves are not checked.
 
 The preview is worked out by the app. It does not use `kernelstub --dry-run`,
 because kernelstub 3.1.4 saves the new options even in a dry run.

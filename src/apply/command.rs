@@ -1,7 +1,16 @@
 use std::process::Command;
 
+/// How a command that started ended.
+pub(super) struct Finished {
+    /// `None` if a signal stopped it.
+    pub code: Option<i32>,
+    /// The last line it printed to stderr.
+    pub reason: Option<String>,
+}
+
 /// Runs `command`, waits for it to finish and adds what it printed to `log`.
-pub(super) fn run(command: &[String], log: &mut String) -> Result<(), String> {
+/// `Err` means it could not be started, so it did nothing.
+pub(super) fn run(command: &[String], log: &mut String) -> Result<Finished, String> {
     let output = Command::new(&command[0])
         .args(&command[1..])
         .output()
@@ -10,16 +19,18 @@ pub(super) fn run(command: &[String], log: &mut String) -> Result<(), String> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     log.push_str(&stderr);
     log.push_str(&String::from_utf8_lossy(&output.stdout));
-
-    match output.status.code() {
-        Some(0) => Ok(()),
-        // pkexec's own exit codes.
-        Some(126 | 127) => Err("Not authorized. Nothing was changed.".into()),
-        _ => {
-            let reason = stderr.trim().lines().last().unwrap_or("unknown error");
-            Err(format!("kernelstub failed: {reason}"))
+    let code = output.status.code();
+    if code != Some(0) {
+        if !log.is_empty() && !log.ends_with('\n') {
+            log.push('\n');
+        }
+        match code {
+            Some(code) => log.push_str(&format!("Exit status: {code}\n")),
+            None => log.push_str("Stopped by a signal\n"),
         }
     }
+    let reason = stderr.trim().lines().last().map(str::to_owned);
+    Ok(Finished { code, reason })
 }
 
 /// `--options` sets the exact list. `--delete-options` would shuffle what is left,

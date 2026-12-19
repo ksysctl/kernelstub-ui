@@ -5,4 +5,4 @@ mod command;
 mod kernelstub;
 
 pub use backup::Backup;
-pub use kernelstub::{Kernelstub, Outcome};
+pub use kernelstub::{Kernelstub, Outcome, Saved};
