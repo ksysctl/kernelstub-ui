@@ -81,7 +81,9 @@ impl State {
     }
 
     pub fn changed(&self) -> bool {
-        self.wanted != self.saved()
+        self.boot.as_ref().map_or(!self.wanted.is_empty(), |boot| {
+            !boot.configured.iter().map(|c| &c.option).eq(&self.wanted)
+        })
     }
 
     /// The options being reviewed: the pending changes or the backup to restore.
@@ -157,14 +159,20 @@ impl State {
         match message {
             Message::Reload | Message::Discard => return Some(self.start_loading()),
             Message::Input(input) => self.input = input,
-            Message::Add => self.add_input(),
+            Message::Add => {
+                if self.add_input() {
+                    self.refresh_conflicts();
+                }
+            }
             Message::Remove(position) if self.is_managed(position) => {}
             Message::Remove(position) if position < self.wanted.len() => {
                 self.wanted.remove(position);
+                self.refresh_conflicts();
             }
             Message::Remove(_) => {}
             Message::PutBack(position) => {
                 self.wanted = put_back(position, &self.saved(), &self.wanted);
+                self.refresh_conflicts();
             }
             Message::Drag(position) if self.is_managed(position) => {}
             Message::Drag(position) => self.dragging = Some(position),
@@ -181,9 +189,13 @@ impl State {
             Message::MoveUp(_) | Message::MoveDown(_) => {
                 if let Some((from, to)) = self.accepted_move(&message) {
                     self.move_option(from, to);
+                    self.refresh_conflicts();
                 }
             }
-            Message::Fix(options) => self.wanted = options,
+            Message::Fix(options) => {
+                self.wanted = options;
+                self.refresh_conflicts();
+            }
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
@@ -195,7 +207,7 @@ impl State {
                     // The reviewed options are kept as pending changes in case this fails.
                     if let Review::Restore(options) = review {
                         self.wanted = options;
-                        self.conflicts = conflicts(&self.wanted);
+                        self.refresh_conflicts();
                     }
                     self.reload_offered = false;
                     return Some(Request::Apply {
@@ -250,13 +262,19 @@ impl State {
                 self.backups = backups;
                 self.loaded = true;
                 self.wanted = self.saved();
+                self.refresh_conflicts();
                 self.activity = Activity::Idle;
             }
         }
-        if self.dragging.is_none() {
-            self.conflicts = conflicts(&self.wanted);
+        // The conflicts wait for the end of a drag, so the rows do not jump meanwhile.
+        if dragging.is_some() && self.dragging.is_none() {
+            self.refresh_conflicts();
         }
         None
+    }
+
+    fn refresh_conflicts(&mut self) {
+        self.conflicts = conflicts(&self.wanted);
     }
 
     /// Starts reading again. What is typed, how details are shown and the log of a
@@ -296,17 +314,19 @@ impl State {
         true
     }
 
-    fn add_input(&mut self) {
+    /// Whether the typed options were added.
+    fn add_input(&mut self) -> bool {
         let mut wanted = self.wanted.clone();
         for option in split(&self.input) {
             if let Err(reason) = check_new(&option, &wanted) {
                 self.notice = Some(reason);
-                return;
+                return false;
             }
             wanted.push(option);
         }
         self.wanted = wanted;
         self.input.clear();
+        true
     }
 
     fn restore(&mut self, options: Vec<String>) {
