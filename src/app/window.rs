@@ -50,7 +50,14 @@ impl Application for App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        self.state.update(message).map_or_else(Task::none, start)
+        let moved = self.state.accepted_move(&message);
+        let work = self.state.update(message).map_or_else(Task::none, start);
+        // Keeps focus on the option that moved, as its row is now somewhere else.
+        let Some((from, to)) = moved else {
+            return work;
+        };
+        let id = view::moved_id(to < from, to, self.state.wanted.len());
+        Task::batch([work, cosmic::widget::button::focus(id)])
     }
 
     /// Escape closes the open dialog like Cancel.

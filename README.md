@@ -13,7 +13,8 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 
 - Lists your saved boot options and explains common ones in plain language
 - Shows which are active, which need a restart, and which are active but not saved
-- Adds, removes and reorders options (drag the handle), with a review step and warnings for
+- Adds, removes and reorders options (drag the handle, or use the Move up and Move down buttons
+  of each row, which also work with the keyboard), with a review step and warnings for
   risky changes. An option repeated in the list is handled one copy at a time
 - Points out options that work against each other, such as `quiet` with
   `systemd.show_status=true`, and suggests a fix you can review first
@@ -111,6 +112,14 @@ option values (no spaces), warnings, a long backup name and a long text in the a
 - Tab reaches Apply and Cancel, and Cancel (or Escape) closes the dialog after scrolling to the last change
 - Long options and backup names wrap and nothing runs under a button
 - The footer buttons and the add field stay usable
+
+Keyboard sequence for reordering, also with a fake backend and never applying: Tab to the add field,
+type an option, Tab to Add and press Enter. Tab to the Move up button of the last row and press
+Enter: the row moves up and the focus ring stays on its Move up button; keep pressing Enter until
+the row is first, when the focus moves to its Move down button. Tab to Review changes and press
+Enter, check the new order is listed, then Tab to Cancel and press Enter (or press Escape).
+The first row's Move up and the last row's Move down are disabled, but Tab still stops on them.
+A screen reader should say, for example, "Move quiet up, position 2 of 5"; this has not been tested.
 
 | Folder | Purpose |
 |---|---|

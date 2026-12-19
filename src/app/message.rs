@@ -16,6 +16,10 @@ pub enum Message {
     /// The dragged option is now over this position.
     DragOver(usize),
     Drop,
+    /// Moves the option at this position one place up, for keyboard users.
+    MoveUp(usize),
+    /// Moves the option at this position one place down.
+    MoveDown(usize),
     /// Uses the options of a suggestion.
     Fix(Vec<String>),
     Restore(Vec<String>),
@@ -37,4 +41,15 @@ pub enum Message {
     Checked(Result<(Vec<String>, Vec<String>), String>),
     /// The options and backups read from the system.
     Loaded(Result<BootOptions, String>, Backups),
+}
+
+impl Message {
+    /// The positions a move goes from and to, if this is a move.
+    pub fn step(&self) -> Option<(usize, usize)> {
+        match *self {
+            Self::MoveUp(from) => Some((from, from.checked_sub(1)?)),
+            Self::MoveDown(from) => Some((from, from + 1)),
+            _ => None,
+        }
+    }
 }

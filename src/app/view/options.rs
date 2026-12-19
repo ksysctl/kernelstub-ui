@@ -6,7 +6,7 @@ use crate::edit::rows;
 use cosmic::Element;
 use cosmic::iced::mouse::Interaction;
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{self, button, icon, settings, text};
+use cosmic::widget::{self, Id, button, icon, settings, text};
 use std::borrow::Cow;
 
 /// The options in order, including removed ones, and a field to add more.
@@ -32,19 +32,83 @@ pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Mess
             None => ("Will be added", "Undo"),
         };
         let remove = (label, (!busy).then_some(Message::Remove(position)));
+        let option = r.option.clone();
         let row = row(r.option, status, Some(remove));
-        section = section.add(draggable(row, position, state.dragging.is_some(), busy));
+        let moves = Moves {
+            option,
+            position,
+            count: state.wanted.len(),
+            busy,
+        };
+        section = section.add(draggable(row, moves, state.dragging.is_some()));
     }
     section.add(add_field(&state.input, busy)).into()
 }
 
-/// Adds a handle to drag the row with. Other rows make room as it passes over them.
-fn draggable(
-    row: Element<'_, Message>,
+/// Where an option is in the list, to move it with buttons.
+struct Moves {
+    option: String,
     position: usize,
-    dragging: bool,
+    count: usize,
     busy: bool,
-) -> Element<'_, Message> {
+}
+
+/// The button that moves the option at this position up or down.
+/// Focus follows a moved option by looking for the button at its new position.
+pub fn move_id(up: bool, position: usize) -> Id {
+    Id::new(format!(
+        "move-{}-{position}",
+        if up { "up" } else { "down" }
+    ))
+}
+
+/// The button to focus after an option moved to `position` of `count`: the one that moved it,
+/// or the other one if that cannot move any further.
+pub fn moved_id(up: bool, position: usize, count: usize) -> Id {
+    let blocked = if up {
+        position == 0
+    } else {
+        position + 1 == count
+    };
+    move_id(up != blocked, position)
+}
+
+/// A button to move the option up or down, named after the option and its position.
+fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
+    let (bytes, label): (&[u8], _) = if up {
+        (include_bytes!("../../../images/move-up.svg"), "up")
+    } else {
+        (include_bytes!("../../../images/move-down.svg"), "down")
+    };
+    let &Moves {
+        ref option,
+        position,
+        count,
+        busy,
+    } = moves;
+    let edge = if up { 0 } else { count - 1 };
+    let message = if up {
+        Message::MoveUp(position)
+    } else {
+        Message::MoveDown(position)
+    };
+    let icon = icon::from_svg_bytes(bytes).symbolic(true);
+    button::icon(icon)
+        .id(move_id(up, position))
+        .padding(4)
+        .name(format!(
+            "Move {option} {label}, position {} of {count}",
+            position + 1
+        ))
+        .tooltip(format!("Move {label}"))
+        .on_press_maybe((!busy && position != edge).then_some(message))
+        .into()
+}
+
+/// Adds a handle to drag the row with and buttons to move it. Other rows make room as it
+/// passes over a dragged one.
+fn draggable<'a>(row: Element<'a, Message>, moves: Moves, dragging: bool) -> Element<'a, Message> {
+    let Moves { position, busy, .. } = moves;
     // Not every icon theme has a drag handle.
     let dots =
         icon::from_svg_bytes(include_bytes!("../../../images/drag-handle.svg")).symbolic(true);
@@ -58,8 +122,13 @@ fn draggable(
             .on_press(Message::Drag(position))
             .into()
     };
-    let row = widget::row::with_capacity(2)
+    // Stacked, so the row keeps its width in small windows.
+    let movers = widget::column::with_capacity(2)
+        .push(mover(true, &moves))
+        .push(mover(false, &moves));
+    let row = widget::row::with_capacity(3)
         .push(handle)
+        .push(movers)
         .push(row)
         .spacing(8)
         .align_y(Alignment::Center);
