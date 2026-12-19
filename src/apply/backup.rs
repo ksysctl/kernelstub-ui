@@ -1,6 +1,6 @@
 use crate::boot::saved_options;
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -11,30 +11,90 @@ pub struct Backup {
     pub options: Vec<String>,
 }
 
-/// Available backups, newest first. Unreadable ones are left out.
-pub(super) fn list(folder: &Path) -> Vec<Backup> {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return Vec::new();
+/// How many of the newest backups are read and shown.
+pub const SHOWN: usize = 5;
+
+/// The backups folder, read lazily.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Backups {
+    /// The newest usable backups, at most `SHOWN`, newest first.
+    pub newest: Vec<Backup>,
+    /// Names of older backups that were not read yet.
+    pub older: Vec<String>,
+    /// Names that were read but are unreadable or malformed.
+    pub skipped: Vec<String>,
+    /// Why the folder could not be listed, if it exists but cannot be read.
+    pub problem: Option<String>,
+}
+
+impl Backups {
+    pub fn is_empty(&self) -> bool {
+        self.newest.is_empty() && self.older.is_empty() && self.skipped.is_empty()
+    }
+}
+
+/// Available backups. Only names are listed, then files are read from the newest until
+/// `SHOWN` usable ones are found. A missing folder is empty.
+pub(super) fn list(folder: &Path) -> Backups {
+    list_with(folder, |path| fs::read_to_string(path))
+}
+
+/// Like `list`, reading file contents with `read`.
+pub fn list_with(folder: &Path, mut read: impl FnMut(&Path) -> io::Result<String>) -> Backups {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Backups::default(),
+        Err(e) => {
+            return Backups {
+                problem: Some(format!("Could not read {}: {e}", folder.display())),
+                ..Backups::default()
+            };
+        }
     };
-    let mut backups: Vec<_> = entries
+    let mut names: Vec<String> = entries
         .filter_map(|entry| {
             let entry = entry.ok()?;
             // Not following links: only plain files are read.
             if !entry.file_type().ok()?.is_file() {
                 return None;
             }
-            let path = entry.path();
-            let name = path
-                .file_name()?
-                .to_str()?
-                .strip_suffix(".json")?
-                .to_owned();
-            let options = saved_options(&fs::read_to_string(&path).ok()?).ok()?;
-            Some(Backup { name, options })
+            let name = entry.file_name().into_string().ok()?;
+            Some(name.strip_suffix(".json")?.to_owned())
         })
         .collect();
-    backups.sort_by(|a, b| b.name.cmp(&a.name));
+    names.sort_by(|a, b| b.cmp(a));
+    let mut backups = Backups::default();
+    let mut names = names.into_iter();
+    while backups.newest.len() < SHOWN {
+        let Some(name) = names.next() else { break };
+        match read_options(folder, &name, &mut read) {
+            Some(options) => backups.newest.push(Backup { name, options }),
+            None => backups.skipped.push(name),
+        }
+    }
+    backups.older = names.collect();
     backups
+}
+
+fn read_options(
+    folder: &Path,
+    name: &str,
+    read: &mut impl FnMut(&Path) -> io::Result<String>,
+) -> Option<Vec<String>> {
+    let path = folder.join(format!("{name}.json"));
+    saved_options(&read(&path).ok()?).ok()
+}
+
+/// Splits the named backups into the ones that can be read and the ones that cannot.
+pub fn check_with(
+    folder: &Path,
+    names: &[String],
+    mut read: impl FnMut(&Path) -> io::Result<String>,
+) -> (Vec<String>, Vec<String>) {
+    names
+        .iter()
+        .cloned()
+        .partition(|name| valid_name(name) && read_options(folder, name, &mut read).is_some())
 }
 
 /// Deletes the named backups. Ones that are already gone are fine. Nothing is

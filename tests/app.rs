@@ -1,14 +1,21 @@
 //! Tests the window's behaviour without opening it. Nothing here runs kernelstub.
 
 use kernelstub_ui::app::{Activity, Message, Request, State};
-use kernelstub_ui::apply::{Backup, Outcome, Saved};
+use kernelstub_ui::apply::{Backup, Backups, Outcome, Saved};
 use kernelstub_ui::boot::BootOptions;
 
 /// Starts with `quiet splash` saved.
 fn state() -> State {
     let config = r#"{"default": {"kernel_options": ["quiet", "splash"]}}"#;
     let boot = BootOptions::parse(config, "ro quiet splash").unwrap();
-    State::new(Ok(boot), Vec::new())
+    State::new(Ok(boot), Backups::default())
+}
+
+fn only(backup: Backup) -> Backups {
+    Backups {
+        newest: vec![backup],
+        ..Backups::default()
+    }
 }
 
 fn add(state: &mut State, input: &str) {
@@ -196,6 +203,7 @@ fn a_failure_that_may_have_changed_the_options_offers_a_reload() {
         assert_eq!(state.log, "step");
 
         // A later reload does not keep it.
+        state.update(loaded());
         state.update(Message::Reload);
         assert!(state.log.is_empty());
     }
@@ -259,9 +267,9 @@ fn deleting_backups_keeps_pending_changes() {
     };
     delete(
         &mut state,
-        Message::Deleted(Some(vec![left.clone()]), Ok(())),
+        Message::Deleted(Some(only(left.clone())), Ok(())),
     );
-    assert_eq!(state.backups, [left]);
+    assert_eq!(state.backups.newest, [left]);
     assert!(state.changed());
 
     delete(
@@ -269,11 +277,11 @@ fn deleting_backups_keeps_pending_changes() {
         Message::Deleted(None, Err("No permission.".into())),
     );
     assert_eq!(state.notice.as_deref(), Some("No permission."));
-    assert_eq!(state.backups.len(), 1);
+    assert_eq!(state.backups.newest.len(), 1);
 
     delete(
         &mut state,
-        Message::Deleted(Some(Vec::new()), Err("Half done.".into())),
+        Message::Deleted(Some(Backups::default()), Err("Half done.".into())),
     );
     assert_eq!(state.notice.as_deref(), Some("Half done."));
     assert!(state.backups.is_empty());
@@ -335,7 +343,7 @@ fn rows_do_not_jump_while_dragging() {
 fn removes_and_restores_each_duplicate_on_its_own() {
     let config = r#"{"default": {"kernel_options": ["a", "b", "a"]}}"#;
     let boot = BootOptions::parse(config, "ro a b a").unwrap();
-    let new = || State::new(Ok(boot.clone()), Vec::new());
+    let new = || State::new(Ok(boot.clone()), Backups::default());
     for (position, left) in [(0, ["b", "a"]), (2, ["a", "b"])] {
         let mut state = new();
         state.update(Message::Remove(position));
@@ -371,7 +379,7 @@ fn restoring_a_bad_backup_shows_why_and_keeps_the_draft() {
 fn restoring_a_valid_backup_with_an_unchanged_legacy_entry_works() {
     let config = r#"{"default": {"kernel_options": ["root=old", "quiet"]}}"#;
     let boot = BootOptions::parse(config, "ro quiet").unwrap();
-    let mut state = State::new(Ok(boot), Vec::new());
+    let mut state = State::new(Ok(boot), Backups::default());
     state.update(Message::Restore(list(&["root=old", "quiet", "nomodeset"])));
     let reviewed = list(&["root=old", "quiet", "nomodeset"]);
     assert_eq!(state.reviewed(), Some(&reviewed[..]));
@@ -381,7 +389,7 @@ fn restoring_a_valid_backup_with_an_unchanged_legacy_entry_works() {
 fn managed_saved_options_cannot_be_removed_or_dragged() {
     let config = r#"{"default": {"kernel_options": ["root=old", "quiet"]}}"#;
     let boot = BootOptions::parse(config, "ro quiet").unwrap();
-    let mut state = State::new(Ok(boot), Vec::new());
+    let mut state = State::new(Ok(boot), Backups::default());
     state.update(Message::Remove(0));
     state.update(Message::Drag(0));
     assert_eq!(state.wanted, ["root=old", "quiet"]);
@@ -512,7 +520,7 @@ fn starting_an_operation_ends_a_drag() {
 #[test]
 fn stale_completions_are_ignored_completely() {
     let ok = || Message::Applied(Outcome::stopped("The worker stopped.".into()));
-    let deleted = || Message::Deleted(Some(vec![a_backup()]), Err("Late.".into()));
+    let deleted = || Message::Deleted(Some(only(a_backup())), Err("Late.".into()));
     // Nothing is running.
     let mut idle = state();
     idle.log = "old".into();
@@ -531,7 +539,7 @@ fn stale_completions_are_ignored_completely() {
     assert_eq!(deleting.activity, Activity::Deleting);
     assert!(deleting.notice.is_none() && deleting.log.is_empty());
     // A second completion after the first.
-    deleting.update(Message::Deleted(Some(Vec::new()), Ok(())));
+    deleting.update(Message::Deleted(Some(Backups::default()), Ok(())));
     deleting.update(deleted());
     assert!(deleting.backups.is_empty() && deleting.notice.is_none());
 }
@@ -550,9 +558,9 @@ fn a_failed_deletion_recovers() {
 #[test]
 fn a_finished_deletion_recovers() {
     let mut state = deleting();
-    state.update(Message::Deleted(Some(vec![a_backup()]), Ok(())));
+    state.update(Message::Deleted(Some(only(a_backup())), Ok(())));
     assert_eq!(state.activity, Activity::Idle);
-    assert_eq!(state.backups, [a_backup()]);
+    assert_eq!(state.backups.newest, [a_backup()]);
     add(&mut state, "nomodeset");
     assert!(state.changed());
 }
@@ -592,4 +600,167 @@ fn escape_closes_only_open_dialogs() {
     assert!(state.dialog_open());
     state.update(Message::Apply);
     assert!(!state.dialog_open());
+}
+
+fn loaded() -> Message {
+    let config = r#"{"default": {"kernel_options": ["quiet", "splash"]}}"#;
+    Message::Loaded(
+        Ok(BootOptions::parse(config, "ro quiet splash").unwrap()),
+        Backups::default(),
+    )
+}
+
+#[test]
+fn the_window_starts_loading_and_renders_nothing_wrong_meanwhile() {
+    let mut state = State::loading();
+    assert_eq!(state.activity, Activity::Loading);
+    assert!(state.busy() && !state.loaded);
+    assert!(state.boot.is_ok(), "no error while waiting");
+    assert!(!state.changed());
+    // Nothing happens until the load arrives, except details.
+    assert_eq!(state.update(Message::Add), None);
+    assert_eq!(state.update(Message::Reload), None);
+    state.update(Message::ShowDetails(true));
+    assert!(state.show_details);
+
+    state.update(loaded());
+    assert_eq!(state.activity, Activity::Idle);
+    assert!(state.loaded && !state.busy());
+    assert_eq!(state.wanted, ["quiet", "splash"]);
+}
+
+#[test]
+fn a_load_is_only_accepted_while_loading() {
+    let mut state = state();
+    state.notice = Some("note".into());
+    state.update(loaded());
+    assert_eq!(state.activity, Activity::Idle);
+    assert_eq!(state.notice.as_deref(), Some("note"));
+    let mut applying = applying();
+    applying.update(loaded());
+    assert_eq!(applying.activity, Activity::Applying);
+    assert!(applying.changed());
+}
+
+#[test]
+fn reloading_waits_for_the_worker_and_keeps_the_user_state() {
+    let mut state = state();
+    state.update(Message::Input("typed".into()));
+    state.update(Message::ShowDetails(true));
+    state.update(Message::ExpandDetails(true));
+    add(&mut state, "nomodeset");
+    state.update(Message::Input("typed".into()));
+    assert_eq!(state.update(Message::Discard), Some(Request::Load));
+    assert_eq!(state.activity, Activity::Loading);
+    assert!(state.loaded, "the old content stays while loading");
+    assert_eq!(state.update(Message::Add), None);
+    state.update(loaded());
+    assert_eq!(state.wanted, ["quiet", "splash"]);
+    assert_eq!(state.input, "typed");
+    assert!(state.show_details && state.expand_details);
+    assert!(!state.changed());
+}
+
+#[test]
+fn a_successful_apply_loads_and_keeps_the_notice_and_log() {
+    let mut state = applying();
+    let outcome = Outcome {
+        result: Ok(()),
+        log: "step".into(),
+        saved: Saved::Requested,
+    };
+    state.input = "typed".into();
+    assert_eq!(state.update(Message::Applied(outcome)), Some(Request::Load));
+    assert_eq!(state.activity, Activity::Loading);
+    state.update(loaded());
+    assert_eq!(
+        state.notice.as_deref(),
+        Some("Saved. Restart to use the new options.")
+    );
+    assert_eq!(state.log, "step");
+    assert_eq!(state.input, "typed");
+    assert!(!state.changed());
+}
+
+#[test]
+fn a_failed_load_shows_the_error_and_keeps_backup_problems_apart() {
+    let mut state = state();
+    state.update(Message::Reload);
+    let backups = Backups {
+        problem: Some("No permission.".into()),
+        ..Backups::default()
+    };
+    state.update(Message::Loaded(Err("No file.".into()), backups));
+    assert_eq!(state.boot.as_ref().unwrap_err(), "No file.");
+    assert_eq!(state.backups.problem.as_deref(), Some("No permission."));
+    assert!(state.wanted.is_empty(), "no stale options to edit");
+    assert!(!state.busy());
+}
+
+fn with_older() -> State {
+    let mut state = state();
+    state.backups = Backups {
+        older: list(&["a", "b", "c"]),
+        ..Backups::default()
+    };
+    state
+}
+
+#[test]
+fn deleting_older_backups_checks_them_first() {
+    let mut state = with_older();
+    assert_eq!(
+        state.update(Message::DeleteOlder),
+        Some(Request::CheckBackups(list(&["a", "b", "c"])))
+    );
+    assert_eq!(state.activity, Activity::CheckingBackups);
+    assert!(state.busy());
+    assert_eq!(state.update(Message::DeleteOlder), None);
+
+    state.update(Message::Checked(Ok((list(&["a", "c"]), list(&["b"])))));
+    assert_eq!(state.deleting(), ["a", "c"]);
+    assert_eq!(state.backups.older, ["a", "c"]);
+    assert_eq!(state.backups.skipped, ["b"]);
+    assert_eq!(
+        state.update(Message::ConfirmDelete),
+        Some(Request::DeleteBackups(list(&["a", "c"])))
+    );
+}
+
+#[test]
+fn no_valid_older_backup_means_a_notice_instead_of_a_dialog() {
+    let mut state = with_older();
+    state.update(Message::DeleteOlder);
+    state.update(Message::Checked(Ok((Vec::new(), list(&["a", "b", "c"])))));
+    assert_eq!(state.activity, Activity::Idle);
+    assert!(state.notice.is_some());
+    assert!(state.backups.older.is_empty());
+    assert_eq!(state.backups.skipped.len(), 3);
+}
+
+#[test]
+fn a_check_is_only_accepted_while_checking() {
+    let mut state = with_older();
+    state.update(Message::Checked(Ok((list(&["a"]), Vec::new()))));
+    assert_eq!(state.activity, Activity::Idle);
+    assert_eq!(state.backups.older.len(), 3);
+}
+
+#[test]
+fn nothing_to_delete_older_does_nothing() {
+    let mut state = state();
+    assert_eq!(state.update(Message::DeleteOlder), None);
+    assert_eq!(state.activity, Activity::Idle);
+}
+
+#[test]
+fn a_failed_check_shows_why_and_blames_no_backup() {
+    let mut state = state();
+    state.backups.older = list(&["old"]);
+    state.update(Message::DeleteOlder);
+    state.update(Message::Checked(Err("No home folder.".into())));
+    assert_eq!(state.notice.as_deref(), Some("No home folder."));
+    assert_eq!(state.activity, Activity::Idle);
+    assert_eq!(state.backups.older, ["old"]);
+    assert!(state.backups.skipped.is_empty());
 }

@@ -1,5 +1,6 @@
 use super::{Message, Request, State, view};
-use crate::apply::{Kernelstub, Outcome};
+use crate::apply::{Backups, Kernelstub, Outcome};
+use crate::boot::BootOptions;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Event, Size, Subscription, event, mouse, touch};
 use cosmic::{Application, ApplicationExt, Element, executor};
@@ -34,14 +35,14 @@ impl Application for App {
     fn init(core: Core, (): ()) -> (Self, Task<Message>) {
         let mut app = Self {
             core,
-            state: State::load(),
+            state: State::loading(),
         };
         app.set_header_title(TITLE.to_owned());
-        let task = match app.core.main_window_id() {
+        let title = match app.core.main_window_id() {
             Some(id) => app.set_window_title(TITLE.to_owned(), id),
             None => Task::none(),
         };
-        (app, task)
+        (app, Task::batch([title, start(Request::Load)]))
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -103,6 +104,22 @@ fn start(request: Request) -> Task<Message> {
                     Ok((backups, result)) => Message::Deleted(Some(backups), result),
                     Err(reason) => Message::Deleted(None, Err(reason)),
                 }
+            }
+            Request::CheckBackups(names) => {
+                Message::Checked(in_background(move |k| Ok(k.check_backups(&names))).await)
+            }
+            Request::Load => {
+                let boot =
+                    tokio::task::spawn_blocking(|| BootOptions::load().map_err(|e| e.to_string()))
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()));
+                let backups = in_background(|k| Ok(k.backups()))
+                    .await
+                    .unwrap_or_else(|reason| Backups {
+                        problem: Some(reason),
+                        ..Backups::default()
+                    });
+                Message::Loaded(boot, backups)
             }
         }
     })

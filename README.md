@@ -23,6 +23,9 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
   (links and folders among the backups are ignored, and only plain backup names can be deleted).
   Cancelling a restore keeps your pending changes; if a restore fails, its options become
   pending changes to try again
+- Reads the configuration and backups in the background. Only the newest five backups are read,
+  and unreadable ones are skipped and counted. "Delete older" checks the older ones first, then
+  asks before deleting the readable ones
 - Checks restored options like added ones: new managed, quoted, malformed or repeated options are
   refused. Options that are already saved are accepted as they are
 - Asks for an administrator password only when you apply a change

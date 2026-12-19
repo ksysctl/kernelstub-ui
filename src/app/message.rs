@@ -1,4 +1,5 @@
-use crate::apply::{Backup, Outcome};
+use crate::apply::{Backups, Outcome};
+use crate::boot::BootOptions;
 
 /// Everything the user or the system can trigger in the window.
 #[derive(Clone, Debug)]
@@ -29,5 +30,11 @@ pub enum Message {
     Delete(Vec<String>),
     ConfirmDelete,
     /// The backups that are left (if they could be listed), and what went wrong.
-    Deleted(Option<Vec<Backup>>, Result<(), String>),
+    Deleted(Option<Backups>, Result<(), String>),
+    /// Asks before deleting the older backups, once they are checked.
+    DeleteOlder,
+    /// The older backups that can be read and the ones that cannot, or why they were not checked.
+    Checked(Result<(Vec<String>, Vec<String>), String>),
+    /// The options and backups read from the system.
+    Loaded(Result<BootOptions, String>, Backups),
 }
