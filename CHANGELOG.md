@@ -30,6 +30,8 @@ Notable changes to this project. The format follows
 - Restoring a backup no longer replaces your pending changes: cancelling the review (or pressing
   Escape) keeps them, a backup equal to the saved options changes nothing, and after a failed
   restore its options stay as pending changes to try again
+- While a review or delete confirmation is open, the controls behind it are ignored, so what is
+  applied is what was reviewed
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18

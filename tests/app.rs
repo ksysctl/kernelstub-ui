@@ -376,3 +376,48 @@ fn managed_saved_options_cannot_be_removed_or_dragged() {
     state.update(Message::DragOver(0));
     assert_eq!(state.wanted, ["quiet", "root=old"]);
 }
+
+#[test]
+fn an_open_dialog_ignores_every_editor_message() {
+    let editor = [
+        Message::Reload,
+        Message::Input("x".into()),
+        Message::Add,
+        Message::Remove(0),
+        Message::PutBack(0),
+        Message::Drag(1),
+        Message::DragOver(0),
+        Message::Drop,
+        Message::Fix(list(&["fixed"])),
+        Message::Restore(list(&["other"])),
+        Message::Discard,
+        Message::Review,
+        Message::Delete(list(&["backup"])),
+    ];
+    let dialogs = [
+        Message::Review,
+        Message::Restore(list(&["old"])),
+        Message::Delete(list(&["first"])),
+    ];
+    for open in dialogs {
+        for message in &editor {
+            let mut state = state();
+            add(&mut state, "nomodeset");
+            add(&mut state, "quiet"); // Leaves a notice behind.
+            state.update(Message::Input("deb".into()));
+            state.update(open.clone());
+            let before = format!("{state:?}");
+            assert_eq!(state.update(message.clone()), None);
+            assert_eq!(format!("{state:?}"), before, "{open:?} then {message:?}");
+        }
+    }
+}
+
+#[test]
+fn restore_then_remove_then_cancel_keeps_the_draft() {
+    let mut state = state();
+    state.update(Message::Restore(list(&["old"])));
+    state.update(Message::Remove(0));
+    state.update(Message::Cancel);
+    assert_eq!(state.wanted, ["quiet", "splash"]);
+}

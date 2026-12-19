@@ -105,6 +105,22 @@ impl State {
         if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(..)) {
             return None;
         }
+        // A dialog only takes its own actions, so what is applied is what was reviewed.
+        let dialog = self.review.is_some() || !self.deleting.is_empty();
+        if dialog
+            && !matches!(
+                message,
+                Message::Apply
+                    | Message::Cancel
+                    | Message::ConfirmDelete
+                    | Message::ShowDetails(_)
+                    | Message::ExpandDetails(_)
+                    | Message::Applied(_)
+                    | Message::Deleted(..)
+            )
+        {
+            return None;
+        }
         if !matches!(
             message,
             Message::ShowDetails(_)
