@@ -2,7 +2,7 @@ use crate::app::{Message, State};
 use crate::apply::Kernelstub;
 use crate::fl;
 use cosmic::Element;
-use cosmic::iced::widget::text::Wrapping;
+use cosmic::iced::widget::text::{LineHeight, Wrapping};
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, text};
 
@@ -69,7 +69,9 @@ fn expandable(
 /// Small text that scrolls when it is taller than `max_height`, or all of it if not `scrolls`.
 fn scroll_box<'a>(details: String, max_height: f32, scrolls: bool) -> Element<'a, Message> {
     let space = cosmic::theme::spacing();
+    // As tall as the text at any size: monotext pins its line height to 20 px.
     let text = text::monotext(details)
+        .line_height(LineHeight::Relative(20. / 14.))
         .wrapping(Wrapping::WordOrGlyph)
         .width(Length::Fill);
     // The padding keeps the text clear of the scroll bar.

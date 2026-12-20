@@ -1,9 +1,9 @@
+use super::dialog::dialog;
 use super::item::item;
 use crate::app::{Message, State};
 use crate::apply::{Backup, Backups, SHOWN};
 use crate::fl;
 use cosmic::Element;
-use cosmic::iced::Length;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, settings, text};
 
@@ -48,33 +48,28 @@ fn row(backup: &Backup, busy: bool) -> Element<'_, Message> {
     item(backup.name.as_str(), backup.options.join(" "), buttons)
 }
 
-/// The confirmation before backups are deleted.
-pub fn delete(state: &State) -> Option<Element<'_, Message>> {
+/// The confirmation before backups are deleted. The names scroll in the space left in the window.
+pub fn delete(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
     let count = state.deleting().len();
     if count == 0 {
         return None;
     }
-    let dialog = widget::dialog()
-        .width(Length::Fill)
-        .max_width(570.)
-        .title(fl!("delete-title", count = count))
-        .body(fl!("delete-body"))
-        .primary_action(button::destructive(fl!("button-delete")).on_press(Message::ConfirmDelete))
-        .secondary_action(
-            button::standard(fl!("button-cancel"))
-                .id(super::cancel_id())
-                .on_press(Message::Cancel),
-        );
-    let name = |name| text::body(name).wrapping(Wrapping::WordOrGlyph);
-    Some(match state.deleting() {
-        [only] => dialog.control(name(only.as_str())).into(),
-        names => {
-            let names: Vec<Element<'_, Message>> =
-                names.iter().map(|n| name(n.as_str()).into()).collect();
-            let list = widget::scrollable(widget::column::with_children(names));
-            dialog
-                .control(widget::container(list.width(Length::Fill)).max_height(160.))
+    let names: Vec<Element<'_, Message>> = state
+        .deleting()
+        .iter()
+        .map(|n| {
+            text::body(n.as_str())
+                .wrapping(Wrapping::WordOrGlyph)
                 .into()
-        }
-    })
+        })
+        .collect();
+    Some(dialog(
+        fl!("delete-title", count = count),
+        fl!("delete-body"),
+        widget::column::with_children(names).into(),
+        button::destructive(fl!("button-delete"))
+            .on_press(Message::ConfirmDelete)
+            .into(),
+        window_height,
+    ))
 }

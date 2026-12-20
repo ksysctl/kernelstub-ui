@@ -122,11 +122,13 @@ The layout is not covered by tests. After changing a view, check it by hand with
 option values (no spaces), warnings, a long backup name and a long text in the add field, at
 720x640 and 600x480, at normal and increased text scale, using a fake backend and never applying:
 
-- The review dialog scrolls its changes and plan; Apply and Cancel and the boot-risk notice stay visible
-- Focus starts on Cancel when a dialog opens, Tab and Shift+Tab stay between its buttons, and Cancel (or Escape) closes the dialog after scrolling to the last change
+- The review dialog (and the delete confirmation) scrolls its list in the space left in the window; Apply and
+  Cancel and the boot-risk notice stay visible, also with a long translated notice
+- Focus starts on Cancel when a dialog opens, Tab and Shift+Tab stay between its buttons, and Cancel (or
+  Escape) closes the dialog after scrolling to the last change
 - Long options and backup names wrap and nothing runs under a button
 - The footer buttons and the add field stay usable
-- Spacing comes from the theme (`cosmic::theme::spacing()`), and the details use the theme's monospace text:
+- Spacing comes from the theme (`cosmic::theme::spacing()`), and the details use the theme's monospace text, with a line height relative to the text size:
   compare dark, light and high contrast, and the compact, standard and spacious density
   (COSMIC Settings, Desktop, Appearance), and check that the long command output, the warnings,
   the focus rings and the disabled buttons are readable and that the drag handle stays at least 32 pixels wide
