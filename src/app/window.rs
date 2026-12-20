@@ -2,19 +2,22 @@ use super::{Message, Request, State, view};
 use crate::apply::{Backups, Kernelstub, Outcome};
 use crate::boot::BootOptions;
 use cosmic::app::{Core, Settings, Task};
-use cosmic::iced::{Event, Size, Subscription, event, mouse, touch};
+use cosmic::iced::{Event, Size, Subscription, event, mouse, touch, window};
 use cosmic::{Application, ApplicationExt, Element, executor};
 
 const TITLE: &str = "Boot Options";
+const WINDOW: Size = Size::new(720., 640.);
 
 /// Opens the window and returns once it is closed.
 pub fn run() -> cosmic::iced::Result {
-    cosmic::app::run::<App>(Settings::default().size(Size::new(720., 640.)), ())
+    cosmic::app::run::<App>(Settings::default().size(WINDOW), ())
 }
 
 struct App {
     core: Core,
     state: State,
+    /// Height of the window, to keep the review dialog inside it.
+    height: f32,
 }
 
 impl Application for App {
@@ -36,6 +39,7 @@ impl Application for App {
         let mut app = Self {
             core,
             state: State::loading(),
+            height: WINDOW.height,
         };
         app.set_header_title(TITLE.to_owned());
         let title = match app.core.main_window_id() {
@@ -82,8 +86,12 @@ impl Application for App {
         view::footer(&self.state)
     }
 
+    fn on_window_resize(&mut self, _: window::Id, _: f32, height: f32) {
+        self.height = height;
+    }
+
     fn dialog(&self) -> Option<Element<'_, Message>> {
-        view::review(&self.state).or_else(|| view::delete(&self.state))
+        view::review(&self.state, self.height).or_else(|| view::delete(&self.state, self.height))
     }
 
     fn view(&self) -> Element<'_, Message> {

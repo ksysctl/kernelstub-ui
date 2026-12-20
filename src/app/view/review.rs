@@ -1,11 +1,14 @@
 use super::details;
+use super::dialog::dialog;
 use crate::app::{Message, State};
 use crate::edit::Changes;
 use cosmic::Element;
+use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, text};
 
 /// The confirmation before anything is applied.
-pub fn review(state: &State) -> Option<Element<'_, Message>> {
+/// The changes scroll in the space left in the window, so the notice, Apply and Cancel stay visible.
+pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
     let reviewed = state.reviewed()?;
     let changes = Changes::between(&state.saved(), reviewed);
     let mut lines = Vec::new();
@@ -22,20 +25,19 @@ pub fn review(state: &State) -> Option<Element<'_, Message>> {
     });
     let mut lines: Vec<_> = lines
         .into_iter()
-        .map(|line| Element::from(text::body(line)))
+        .map(|line| Element::from(text::body(line).wrapping(Wrapping::WordOrGlyph)))
         .collect();
     lines.push(details::plan(state));
 
-    Some(
-        widget::dialog()
-            .title("Apply these changes?")
-            .body(
-                "A wrong option can stop the computer from starting. \
-                 The current options are backed up first.",
-            )
-            .control(widget::column::with_children(lines).spacing(8))
-            .primary_action(button::suggested("Apply").on_press(Message::Apply))
-            .secondary_action(button::standard("Cancel").on_press(Message::Cancel))
-            .into(),
-    )
+    Some(dialog(
+        "Apply these changes?",
+        "A wrong option can stop the computer from starting. \
+         The current options are backed up first.",
+        widget::column::with_children(lines).spacing(8).into(),
+        (
+            button::standard("Cancel").on_press(Message::Cancel).into(),
+            button::suggested("Apply").on_press(Message::Apply).into(),
+        ),
+        window_height,
+    ))
 }
