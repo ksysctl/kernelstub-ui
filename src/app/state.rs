@@ -1,7 +1,7 @@
 use super::Message;
 use crate::apply::{Backup, Kernelstub, Outcome, Saved};
-use crate::boot::{BootOptions, split};
-use crate::edit::{Conflict, check_new, conflicts, put_back, rows};
+use crate::boot::{BootOptions, is_system, split};
+use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
 
 /// What the window shows, without any drawing.
 #[derive(Debug)]
@@ -106,6 +106,7 @@ impl State {
             Message::Reload | Message::Discard => self.reload(),
             Message::Input(input) => self.input = input,
             Message::Add => self.add_input(),
+            Message::Remove(position) if self.is_managed(position) => {}
             Message::Remove(position) if position < self.wanted.len() => {
                 let rows = rows(&self.saved(), &self.wanted, &self.removed);
                 let saved = rows.iter().find(|r| r.wanted == Some(position));
@@ -119,6 +120,7 @@ impl State {
                 self.wanted = put_back(position, &self.saved(), &self.wanted, &self.removed);
                 self.removed.retain(|&i| i != position);
             }
+            Message::Drag(position) if self.is_managed(position) => {}
             Message::Drag(position) => self.dragging = Some(position),
             Message::DragOver(position) => {
                 if let Some(from) = dragging {
@@ -183,6 +185,14 @@ impl State {
         };
     }
 
+    /// Whether the option at this position is a managed one that is already saved.
+    pub fn is_managed(&self, position: usize) -> bool {
+        let saved = self.saved();
+        rows(&saved, &self.wanted, &self.removed)
+            .iter()
+            .any(|r| r.wanted == Some(position) && r.saved.is_some() && is_system(&r.option))
+    }
+
     fn add_input(&mut self) {
         let mut wanted = self.wanted.clone();
         for option in split(&self.input) {
@@ -202,6 +212,10 @@ impl State {
     }
 
     fn restore(&mut self, options: Vec<String>) {
+        if let Err(reason) = check_list(&self.saved(), &options) {
+            self.notice = Some(reason);
+            return;
+        }
         self.replace(options);
         self.reviewing = self.changed();
         if !self.reviewing {

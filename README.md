@@ -21,6 +21,8 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
   in a small box that scrolls and can be expanded
 - Backs up the configuration before every change, and can restore or delete backups
   (links and folders among the backups are ignored, and only plain backup names can be deleted)
+- Checks restored options like added ones: new managed, quoted, malformed or repeated options are
+  refused. Options that are already saved are accepted as they are
 - Asks for an administrator password only when you apply a change
 
 `root`, `initrd` and `ro` are managed by the system, so the app shows them but

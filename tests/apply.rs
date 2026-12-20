@@ -381,3 +381,31 @@ fn the_real_command_uses_absolute_paths() {
         "Run: /usr/bin/pkexec /usr/bin/kernelstub '--options=quiet a=1' -vv"
     );
 }
+
+#[test]
+fn rejects_an_invalid_list_before_any_backup_or_command() {
+    let ran = r#"touch "$0.ran"; "#;
+    for bad in [
+        &["root=x"][..],
+        &["initrd=x"],
+        &["ro"],
+        &["a=\"b\""],
+        &["quiet", "splash", "quiet"],
+    ] {
+        let test = Fixture::new(&format!("{ran}{SAVE}"));
+        let outcome = test.outcome(bad);
+        assert!(outcome.result.is_err(), "{bad:?}");
+        assert_eq!(outcome.saved, Saved::Unchanged);
+        assert_eq!(test.saved(), ["quiet", "splash"]);
+        assert!(test.stub.backups().is_empty());
+        assert!(!test.folder.path().join("state").exists());
+        assert!(!test.folder.path().join("configuration.ran").exists());
+    }
+}
+
+#[test]
+fn applies_a_valid_list() {
+    let test = Fixture::new(SAVE);
+    test.apply(&["splash", "nomodeset"]).unwrap();
+    assert_eq!(test.saved(), ["splash", "nomodeset"]);
+}

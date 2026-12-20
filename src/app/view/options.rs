@@ -1,5 +1,5 @@
 use crate::app::{Message, State};
-use crate::boot::BootOptions;
+use crate::boot::{BootOptions, is_system};
 use crate::describe::describe;
 use crate::edit::rows;
 use cosmic::Element;
@@ -17,6 +17,11 @@ pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Mess
             section = section.add(row(r.option, "Will be removed", Some(undo)));
             continue;
         };
+        if r.saved.is_some() && is_system(&r.option) {
+            let row = row(r.option, "Managed by the system", None);
+            section = section.add(drop_target(row, position, state.dragging.is_some()));
+            continue;
+        }
         let (status, label) = match r.saved.map(|i| &boot.configured[i]) {
             _ if state.dragging == Some(position) => ("Moving", "Remove"),
             Some(c) if c.active => ("Active", "Remove"),
@@ -43,13 +48,18 @@ fn draggable(row: Element<'_, Message>, position: usize, dragging: bool) -> Elem
         .push(row)
         .spacing(8)
         .align_y(Alignment::Center);
+    drop_target(row.into(), position, dragging)
+}
+
+/// While dragging, lets the dragged option take this position.
+fn drop_target(row: Element<'_, Message>, position: usize, dragging: bool) -> Element<'_, Message> {
     if dragging {
         widget::mouse_area(row)
             .interaction(Interaction::Grabbing)
             .on_enter(Message::DragOver(position))
             .into()
     } else {
-        row.into()
+        row
     }
 }
 

@@ -14,6 +14,8 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- Restoring a backup, and applying, now refuse new managed, malformed or repeated options and
+  name the one at fault. Managed options that are already saved cannot be removed or dragged
 - Backups are made private to your user (folder `0700`, files `0600`); existing folders are not changed
 - Deleting backups only accepts plain backup names and deletes nothing if one is wrong
 - If some backups cannot be deleted, the others still are, and a message names the ones that failed
