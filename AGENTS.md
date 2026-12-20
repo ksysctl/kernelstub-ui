@@ -6,7 +6,7 @@
   how changes are applied must update it in the same commit.
 - Keep `CHANGELOG.md` up to date: add user-visible changes under `Unreleased` in the same commit.
 - The version is set in `Cargo.toml`; code uses `kernelstub_ui::VERSION`. To release, update it
-  there, in `README.md`, in `CHANGELOG.md` and in the release list of the metainfo file. `tests/version.rs` checks that they match.
+  there, in `Cargo.lock`, in `README.md`, in `CHANGELOG.md` and in the release list of the metainfo file. `scripts/check-version.sh` and `tests/version.rs` check that they match.
 - Never use `kernelstub --dry-run` as a preview: 3.1.4 still saves the configuration.
 - Never use `kernelstub --delete-options` for partial removal: it shuffles the rest.
 - Each module is a folder in `src/` made of small files. `src/main.rs` only opens the window.

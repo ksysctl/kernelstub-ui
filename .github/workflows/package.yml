@@ -1,0 +1,51 @@
+name: Package
+
+# Dry run by hand, or on a version tag. It only builds and uploads workflow artifacts:
+# it never creates a tag or a release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: scripts/check-version.sh "$TAG"
+      - name: Install build packages
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libwayland-dev
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked
+      - name: Package
+        run: scripts/package.sh dist
+      - name: Verify the checksum and a clean extraction
+        run: |
+          cd dist
+          sha256sum -c ./*.sha256
+          mkdir ../extracted
+          tar -xzf ./*.tar.gz -C ../extracted
+          test -x ../extracted/*/usr/bin/kernelstub-ui
+          test -f ../extracted/*/usr/share/licenses/kernelstub-ui/LICENSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernelstub-ui-package
+          path: dist/*
+          if-no-files-found: error
