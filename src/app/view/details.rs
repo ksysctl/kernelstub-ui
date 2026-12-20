@@ -10,8 +10,9 @@ const EXPANDED_HEIGHT: f32 = 300.;
 
 /// What applying the pending changes will do.
 pub fn plan(state: &State) -> Element<'_, Message> {
+    let wanted = state.reviewed().unwrap_or(&state.wanted);
     let steps = match Kernelstub::system() {
-        Ok(kernelstub) => kernelstub.plan(&state.saved(), &state.wanted),
+        Ok(kernelstub) => kernelstub.plan(&state.saved(), wanted),
         Err(reason) => vec![reason],
     };
     expandable(state, steps.join("\n"))

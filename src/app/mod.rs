@@ -6,5 +6,5 @@ mod view;
 mod window;
 
 pub use message::Message;
-pub use state::{Request, State};
+pub use state::{Request, Review, State};
 pub use window::run;

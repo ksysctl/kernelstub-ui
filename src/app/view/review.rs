@@ -6,10 +6,8 @@ use cosmic::widget::{self, button, text};
 
 /// The confirmation before anything is applied.
 pub fn review(state: &State) -> Option<Element<'_, Message>> {
-    if !state.reviewing {
-        return None;
-    }
-    let changes = Changes::between(&state.saved(), &state.wanted);
+    let reviewed = state.reviewed()?;
+    let changes = Changes::between(&state.saved(), reviewed);
     let mut lines = Vec::new();
     lines.extend(changes.added.iter().map(|o| format!("Add: {o}")));
     lines.extend(changes.removed.iter().map(|o| format!("Remove: {o}")));
@@ -17,10 +15,10 @@ pub fn review(state: &State) -> Option<Element<'_, Message>> {
         lines.push("Change the order".into());
     }
     lines.extend(changes.warnings.iter().map(|w| format!("Warning: {w}")));
-    lines.push(if state.wanted.is_empty() {
+    lines.push(if reviewed.is_empty() {
         "Result: no options".into()
     } else {
-        format!("Result: {}", state.wanted.join(" "))
+        format!("Result: {}", reviewed.join(" "))
     });
     let mut lines: Vec<_> = lines
         .into_iter()
