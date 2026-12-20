@@ -1,8 +1,8 @@
+use super::dialog::dialog;
 use super::item::item;
 use crate::app::{Message, State};
 use crate::apply::{Backup, Backups, SHOWN};
 use cosmic::Element;
-use cosmic::iced::Length;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, settings, text};
 
@@ -43,30 +43,29 @@ fn row(backup: &Backup, busy: bool) -> Element<'_, Message> {
     item(backup.name.as_str(), backup.options.join(" "), buttons)
 }
 
-/// The confirmation before backups are deleted.
-pub fn delete(state: &State) -> Option<Element<'_, Message>> {
+/// The confirmation before backups are deleted. The names scroll in the space left in the window.
+pub fn delete(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
     let title = match state.deleting().len() {
         0 => return None,
         1 => "Delete this backup?".to_owned(),
         count => format!("Delete {count} backups?"),
     };
-    let dialog = widget::dialog()
-        .width(Length::Fill)
-        .max_width(570.)
-        .title(title)
-        .body("This cannot be undone. Your current boot options do not change.")
-        .primary_action(button::destructive("Delete").on_press(Message::ConfirmDelete))
-        .secondary_action(button::standard("Cancel").on_press(Message::Cancel));
-    let name = |name| text::body(name).wrapping(Wrapping::WordOrGlyph);
-    Some(match state.deleting() {
-        [only] => dialog.control(name(only.as_str())).into(),
-        names => {
-            let names: Vec<Element<'_, Message>> =
-                names.iter().map(|n| name(n.as_str()).into()).collect();
-            let list = widget::scrollable(widget::column::with_children(names));
-            dialog
-                .control(widget::container(list.width(Length::Fill)).max_height(160.))
+    let names: Vec<Element<'_, Message>> = state
+        .deleting()
+        .iter()
+        .map(|n| {
+            text::body(n.as_str())
+                .wrapping(Wrapping::WordOrGlyph)
                 .into()
-        }
-    })
+        })
+        .collect();
+    Some(dialog(
+        title,
+        "This cannot be undone. Your current boot options do not change.",
+        widget::column::with_children(names).into(),
+        button::destructive("Delete")
+            .on_press(Message::ConfirmDelete)
+            .into(),
+        window_height,
+    ))
 }

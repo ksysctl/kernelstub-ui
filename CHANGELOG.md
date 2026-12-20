@@ -10,6 +10,7 @@ Notable changes to this project. The format follows
 
 - Drag options to change their order, or move them with the Move up and Move down buttons of
   each row, which work with the keyboard and keep the focus on the moved option
+  (disabled while a dialog is open). A dialog starts with the focus on Cancel
 - Suggestions when options work against each other, with a button to fix most of them
 - The review step says when the order changes
 - A "Loading…" status: options and backups are read in the background at startup, on reload,
@@ -26,7 +27,8 @@ Notable changes to this project. The format follows
   something look disabled and do nothing, the footer says what is running, and a late or
   repeated result can no longer overwrite newer backups or messages
 - The review step scrolls its changes, warnings, result and plan inside the window, so Apply and
-  Cancel stay visible. Long options and backup names wrap instead of running under the buttons
+  Cancel stay visible at any text size, and so do the buttons of the delete confirmation. Long
+  options and backup names wrap instead of running under the buttons
 - Restoring a backup, and applying, now refuse new managed, malformed or repeated options and
   name the one at fault. Managed options that are already saved cannot be removed or dragged
 - Backups are made private to your user (folder `0700`, files `0600`); existing folders are not changed
@@ -43,6 +45,8 @@ Notable changes to this project. The format follows
 - Restoring a backup no longer replaces your pending changes: cancelling the review (or pressing
   Escape) keeps them, a backup equal to the saved options changes nothing, and after a failed
   restore its options stay as pending changes to try again
+- While a review or delete confirmation is open, the controls behind it are ignored, so what is
+  applied is what was reviewed
 - A restart is also asked for when only the order of the saved options changed
 
 ## [0.1.0] - 2026-12-18

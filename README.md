@@ -108,8 +108,10 @@ The layout is not covered by tests. After changing a view, check it by hand with
 option values (no spaces), warnings, a long backup name and a long text in the add field, at
 720x640 and 600x480, at normal and increased text scale, using a fake backend and never applying:
 
-- The review dialog scrolls its changes and plan; Apply and Cancel and the boot-risk notice stay visible
-- Tab reaches Apply and Cancel, and Cancel (or Escape) closes the dialog after scrolling to the last change
+- The review dialog (and the delete confirmation) scrolls its list in the space left in the window; Apply and
+  Cancel and the boot-risk notice stay visible, also with a long translated notice
+- Focus starts on Cancel when a dialog opens, Tab and Shift+Tab stay between its buttons, and Cancel (or
+  Escape) closes the dialog after scrolling to the last change
 - Long options and backup names wrap and nothing runs under a button
 - The footer buttons and the add field stay usable
 - Spacing comes from the theme (`cosmic::theme::spacing()`), and the details use the theme's monospace text, with a line height relative to the text size:
@@ -123,6 +125,7 @@ Enter: the row moves up and the focus ring stays on its Move up button; keep pre
 the row is first, when the focus moves to its Move down button. Tab to Review changes and press
 Enter, check the new order is listed, then Tab to Cancel and press Enter (or press Escape).
 The first row's Move up and the last row's Move down are disabled, but Tab still stops on them.
+While a dialog is open the move buttons are disabled and keyboard moves are refused.
 A screen reader should say, for example, "Move quiet up, position 2 of 5"; this has not been tested.
 
 | Folder | Purpose |
