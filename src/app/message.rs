@@ -26,6 +26,6 @@ pub enum Message {
     /// Asks before deleting the named backups.
     Delete(Vec<String>),
     ConfirmDelete,
-    /// The backups that are left.
-    Deleted(Result<Vec<Backup>, String>),
+    /// The backups that are left (if they could be listed), and what went wrong.
+    Deleted(Option<Vec<Backup>>, Result<(), String>),
 }

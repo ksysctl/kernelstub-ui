@@ -20,6 +20,7 @@ Latest version: **0.1.0** ([changelog](CHANGELOG.md))
 - Can show details: the exact command before a change, and what kernelstub printed after it,
   in a small box that scrolls and can be expanded
 - Backs up the configuration before every change, and can restore or delete backups
+  (links and folders among the backups are ignored, and only plain backup names can be deleted)
 - Asks for an administrator password only when you apply a change
 
 `root`, `initrd` and `ro` are managed by the system, so the app shows them but
@@ -47,7 +48,9 @@ cargo run --example show
 
 1. The app checks that the saved options have not changed since they were loaded.
 2. It copies `/etc/kernelstub/configuration` to `~/.local/state/kernelstub-ui/backups/`
-   (or under `$XDG_STATE_HOME`, if set). If that fails, it stops.
+   (or under `$XDG_STATE_HOME`, if set). If that fails, it stops. New backup
+   folders and files are private to your user (`0700` and `0600`); a folder that
+   already exists keeps its permissions.
 3. It runs `kernelstub --options=… -vv` through `pkexec` with the complete list.
    To remove every option it uses `--delete-options=…` instead.
 4. It reads the configuration again to confirm that the options were saved.

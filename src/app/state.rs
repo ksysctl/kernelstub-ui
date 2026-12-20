@@ -82,7 +82,7 @@ impl State {
 
     pub fn update(&mut self, message: Message) -> Option<Request> {
         // Nothing may change while kernelstub is running.
-        if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(_)) {
+        if self.applying && !matches!(message, Message::Applied(_) | Message::Deleted(..)) {
             return None;
         }
         if !matches!(
@@ -135,8 +135,14 @@ impl State {
             Message::ConfirmDelete => {
                 return Some(Request::DeleteBackups(std::mem::take(&mut self.deleting)));
             }
-            Message::Deleted(Ok(backups)) => self.backups = backups,
-            Message::Deleted(Err(reason)) => self.notice = Some(reason),
+            Message::Deleted(backups, result) => {
+                if let Some(backups) = backups {
+                    self.backups = backups;
+                }
+                if let Err(reason) = result {
+                    self.notice = Some(reason);
+                }
+            }
         }
         if self.dragging.is_none() {
             self.conflicts = conflicts(&self.wanted);

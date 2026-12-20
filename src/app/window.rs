@@ -94,7 +94,10 @@ fn start(request: Request) -> Task<Message> {
                 }))
             }
             Request::DeleteBackups(names) => {
-                Message::Deleted(in_background(move |k| k.delete_backups(&names)).await)
+                match in_background(move |k| Ok(k.delete_backups(&names))).await {
+                    Ok((backups, result)) => Message::Deleted(Some(backups), result),
+                    Err(reason) => Message::Deleted(None, Err(reason)),
+                }
             }
         }
     })

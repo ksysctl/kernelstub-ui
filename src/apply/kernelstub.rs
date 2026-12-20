@@ -95,10 +95,10 @@ impl Kernelstub {
         backup::list(&self.backups)
     }
 
-    /// Deletes the named backups and returns the ones that are left.
-    pub fn delete_backups(&self, names: &[String]) -> Result<Vec<Backup>, String> {
-        backup::delete(&self.backups, names)?;
-        Ok(self.backups())
+    /// Deletes the named backups. Returns the ones that are left, and what went wrong.
+    pub fn delete_backups(&self, names: &[String]) -> (Vec<Backup>, Result<(), String>) {
+        let result = backup::delete(&self.backups, names);
+        (self.backups(), result)
     }
 
     fn full_command(&self, expected: &[String], wanted: &[String]) -> Vec<String> {
