@@ -100,7 +100,8 @@ If the menu does not open, start from a Pop!_OS live USB to repair the system.
 
 ## Releasing
 
-Releases are prepared by hand; the workflow only builds and packages.
+Merging a pull request that sets a new version into `master` publishes it: the `Release` workflow
+builds the package, then creates the tag `v<VERSION>` and the GitHub release.
 
 1. Set the new version in `Cargo.toml` and `Cargo.lock` (`cargo build` updates it), in the
    "Latest version" line above, in `CHANGELOG.md` (move `Unreleased` under the new version) and in the
@@ -110,8 +111,8 @@ Releases are prepared by hand; the workflow only builds and packages.
 3. To try packaging without a tag, run the `Package` workflow by hand (a dry run). Pushing a tag
    `v<VERSION>` runs it too and requires the tag to be exactly `v<VERSION>`.
 
-The workflow builds with `cargo build --release --locked` and runs `scripts/package.sh dist`
-(also usable locally after `cargo build --release --locked`). It uploads, as workflow artifacts only,
+The `Package` workflow builds with `cargo build --release --locked` and runs `scripts/package.sh dist`
+(also usable locally after `cargo build --release --locked`). It uploads, as workflow artifacts,
 `kernelstub-ui-<version>-<arch>-linux.tar.gz` and its `.sha256`. The archive holds one folder with
 `usr/bin/kernelstub-ui`, the launcher, icon, AppStream metadata and the license under `usr/share/`
 (the files `make install PREFIX=/usr` copies). It is reproducible for the same commit.
@@ -120,10 +121,11 @@ To verify a download, put both files in one folder, run `sha256sum -c kernelstub
 then `tar -xzf kernelstub-ui-*.tar.gz` and copy the files you want. Do not run it as root before
 you have read what it contains.
 
-The workflow never creates tags or releases. Publishing is manual: a later publishing job would
-need a protected environment with maintainer approval and write access limited to that job. If a
-release goes wrong, do not reuse the tag: delete the tag and any release you created, fix the
-problem, and release a new patch version.
+The `Release` workflow attaches those two files to the release, with the notes of that version from
+`CHANGELOG.md`. It does nothing when the version already has a tag, and only its last job can write
+to the repository. If it fails before publishing, run it again. If a published release is wrong, keep
+its tag (without it, the next push to `master` would publish that version again), fix the problem
+and release a new patch version.
 
 ## Development
 
@@ -179,7 +181,7 @@ A screen reader should say, for example, "Move quiet up, position 2 of 5"; this 
 | `src/localize/` | Loads the translations and picks the language of the desktop |
 | `i18n/` | Texts of the app, one folder per language (`en` is the original), built into the program |
 | `images/` | Images built into the app |
-| `scripts/` | Version check and packaging, used by the `Package` workflow |
+| `scripts/` | Version check, packaging and release notes, used by the `Package` and `Release` workflows |
 | `resources/` | Launcher, icon and AppStream metadata, installed by the `Makefile` |
 
 `src/main.rs` only opens the window.

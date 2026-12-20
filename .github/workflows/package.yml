@@ -1,8 +1,9 @@
 name: Package
 
-# Dry run by hand, or on a version tag. It only builds and uploads workflow artifacts:
-# it never creates a tag or a release.
+# Dry run by hand, on a version tag, or called by the Release workflow. It only builds and
+# uploads workflow artifacts: release.yml creates the tag and the release.
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     tags: ['v*']

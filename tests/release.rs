@@ -304,3 +304,28 @@ fn a_failing_tar_or_gzip_fails_and_leaves_no_archive_or_checksum() {
         );
     }
 }
+
+#[test]
+fn release_notes_are_only_the_section_of_that_version() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("CHANGELOG.md"),
+        "# Changelog\n\n## [Unreleased]\n\n- later\n\n## [0.2.0] - 2026-01-02\n\n### Added\n\n- new\n\n## [0.1.0] - 2026-01-01\n\n- old\n",
+    )
+    .unwrap();
+    let notes = |version: &str| {
+        Command::new("sh")
+            .arg(script("release-notes.sh"))
+            .arg(version)
+            .env("KSUI_ROOT", dir.path())
+            .output()
+            .unwrap()
+    };
+    let found = notes("0.2.0");
+    assert!(found.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&found.stdout).trim(),
+        "### Added\n\n- new"
+    );
+    assert!(!notes("0.3.0").status.success());
+}
