@@ -1,6 +1,7 @@
 use super::{Backups, backup, command};
 use crate::boot::{CONFIG_PATH, saved_options};
 use crate::edit::check_list;
+use crate::fl;
 use std::path::PathBuf;
 use std::{env, fs};
 
@@ -60,7 +61,7 @@ impl Kernelstub {
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
-            .ok_or("Could not find your home folder for backups.")?;
+            .ok_or_else(|| fl!("error-no-home"))?;
         Ok(Self::new(
             CONFIG_PATH.into(),
             state.join("kernelstub-ui/backups"),
@@ -71,18 +72,18 @@ impl Kernelstub {
     /// The steps `apply` would take, in order.
     pub fn plan(&self, expected: &[String], wanted: &[String]) -> Vec<String> {
         vec![
-            format!(
-                "Back up {} to {}",
-                self.config.display(),
-                self.backups.display()
+            fl!(
+                "plan-backup",
+                config = self.config.display().to_string(),
+                backups = self.backups.display().to_string()
             ),
-            format!(
-                "Run: {}",
-                command::display(&self.full_command(expected, wanted))
+            fl!(
+                "plan-run",
+                command = command::display(&self.full_command(expected, wanted))
             ),
-            "kernelstub copies the current and previous kernels to the EFI partition".into(),
-            "kernelstub rewrites their boot entries with the new options".into(),
-            format!("kernelstub saves the options in {}", self.config.display()),
+            fl!("plan-copy"),
+            fl!("plan-rewrite"),
+            fl!("plan-save", config = self.config.display().to_string()),
         ]
     }
 
@@ -101,15 +102,23 @@ impl Kernelstub {
     ) -> Result<(), String> {
         let config = self.read_config().map_err(|e| {
             outcome.saved = Saved::Unknown;
-            format!("{e}. {}", describe(Saved::Unknown))
+            fl!(
+                "error-with-state",
+                error = e,
+                state = describe(Saved::Unknown)
+            )
         })?;
         let saved = saved_options(&config).map_err(|e| {
             outcome.saved = Saved::Unknown;
-            format!("{e}. {}", describe(Saved::Unknown))
+            fl!(
+                "error-with-state",
+                error = e.to_string(),
+                state = describe(Saved::Unknown)
+            )
         })?;
         if saved != expected {
             outcome.saved = Saved::Different;
-            return Err("The saved options changed in the meantime. Reload and try again.".into());
+            return Err(fl!("error-changed"));
         }
         check_list(&saved, wanted)?;
         backup::save(&self.backups, &config)?;
@@ -129,18 +138,16 @@ impl Kernelstub {
         let observed = describe(outcome.saved);
         let reason = match finished.code {
             Some(0) if matches!(&now, Ok(now) if now == wanted) => return Ok(()),
-            Some(0) => "kernelstub did not save the options as requested.".to_owned(),
+            Some(0) => fl!("apply-not-saved"),
             // pkexec uses these itself, but a program it ran may too.
-            Some(126 | 127) => {
-                "Authorization may have been refused, or the command could not run.".to_owned()
-            }
+            Some(126 | 127) => fl!("apply-refused"),
             Some(code) => match finished.reason {
-                Some(reason) => format!("kernelstub failed: {}.", reason.trim_end_matches('.')),
-                None => format!("kernelstub failed with exit status {code}."),
+                Some(reason) => fl!("apply-failed-reason", reason = reason.trim_end_matches('.')),
+                None => fl!("apply-failed-code", code = code),
             },
-            None => "kernelstub was stopped before it finished.".to_owned(),
+            None => fl!("apply-stopped"),
         };
-        Err(format!("{reason} {observed}"))
+        Err(fl!("apply-outcome", reason = reason, state = observed))
     }
 
     /// Available backups, newest first. Only the newest are read.
@@ -166,21 +173,22 @@ impl Kernelstub {
     }
 
     fn read_config(&self) -> Result<String, String> {
-        fs::read_to_string(&self.config)
-            .map_err(|e| format!("Could not read {}: {e}", self.config.display()))
+        fs::read_to_string(&self.config).map_err(|e| {
+            fl!(
+                "error-read",
+                path = self.config.display().to_string(),
+                error = e.to_string()
+            )
+        })
     }
 }
 
 /// What can be said about the saved options, and nothing more.
-fn describe(saved: Saved) -> &'static str {
+fn describe(saved: Saved) -> String {
     match saved {
-        Saved::Unchanged => "The saved options did not change.",
-        Saved::Requested => {
-            "The new options were saved, but kernelstub reported a problem, so the boot entries may not match."
-        }
-        Saved::Different => {
-            "The saved options are now different from both the old and the requested ones."
-        }
-        Saved::Unknown => "The saved options could not be checked.",
+        Saved::Unchanged => fl!("saved-unchanged"),
+        Saved::Requested => fl!("saved-requested"),
+        Saved::Different => fl!("saved-different"),
+        Saved::Unknown => fl!("saved-unknown"),
     }
 }

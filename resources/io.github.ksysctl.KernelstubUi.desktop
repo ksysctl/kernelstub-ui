@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Boot Options
+GenericName=Kernel Boot Options
+Comment=View and change kernel boot options
+Exec=kernelstub-ui
+Icon=io.github.ksysctl.KernelstubUi
+Terminal=false
+StartupNotify=true
+Categories=System;
+Keywords=kernel;boot;kernelstub;options;parameters;cmdline;

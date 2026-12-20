@@ -54,6 +54,20 @@ To print the current options in a terminal instead, without changing anything:
 cargo run --example show
 ```
 
+## Install
+
+```sh
+make
+sudo make install
+```
+
+`make` builds as your user; `make install` only copies files, so it never builds as root. It
+installs the program, launcher, icon, metadata and license under `/usr/local`. Use
+`PREFIX=/usr` (or any other) to change that, and `DESTDIR=…` to stage the files for packaging.
+The launcher starts the app as your user, without asking for a password.
+
+To remove it, run `sudo make uninstall` (with the same `PREFIX`). It deletes only those files.
+
 ## How changes are applied
 
 1. The app checks that the saved options have not changed since they were loaded.
@@ -135,9 +149,22 @@ A screen reader should say, for example, "Move quiet up, position 2 of 5"; this 
 | `src/boot/` | Reads saved and active options |
 | `src/describe/` | Plain-language descriptions |
 | `src/edit/` | Checks, previews, warnings and suggestions |
+| `src/localize/` | Loads the translations and picks the language of the desktop |
+| `i18n/` | Texts of the app, one folder per language (`en` is the original), built into the program |
 | `images/` | Images built into the app |
+| `resources/` | Launcher, icon and AppStream metadata, installed by the `Makefile` |
 
 `src/main.rs` only opens the window.
+
+## Translating
+
+The texts are in `i18n/en/kernelstub_ui.ftl` ([Fluent](https://projectfluent.org) format). To add a
+language, copy `i18n/en` to `i18n/<language>` (for example `i18n/es`), translate the values and keep
+the ids and `{ $placeholders }`, then build and try it with `LANG=es cargo run`. The catalogs are
+built into the program, so nothing else needs installing. English is used for a language that has no
+catalog and for any message that is missing from one. Kernel options, paths, commands and what
+kernelstub prints are not translated. The launcher and AppStream metadata stay in English; add
+translated names there with `Name[es]=` in the `.desktop` file and `xml:lang` in the metainfo.
 
 ## License
 

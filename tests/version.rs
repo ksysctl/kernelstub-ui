@@ -16,3 +16,12 @@ fn changelog_starts_with_the_current_version() {
         .find(|name| *name != "Unreleased");
     assert_eq!(latest, Some(VERSION));
 }
+
+#[test]
+fn metainfo_lists_the_current_version_first() {
+    let latest = include_str!("../resources/io.github.ksysctl.KernelstubUi.metainfo.xml")
+        .split("<release version=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next());
+    assert_eq!(latest, Some(VERSION));
+}

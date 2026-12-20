@@ -2,6 +2,7 @@ use super::details;
 use super::dialog::dialog;
 use crate::app::{Message, State};
 use crate::edit::Changes;
+use crate::fl;
 use cosmic::Element;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, text};
@@ -13,16 +14,31 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
     let reviewed = state.reviewed()?;
     let changes = Changes::between(&state.saved(), reviewed);
     let mut lines = Vec::new();
-    lines.extend(changes.added.iter().map(|o| format!("Add: {o}")));
-    lines.extend(changes.removed.iter().map(|o| format!("Remove: {o}")));
+    lines.extend(
+        changes
+            .added
+            .iter()
+            .map(|o| fl!("review-add", option = o.as_str())),
+    );
+    lines.extend(
+        changes
+            .removed
+            .iter()
+            .map(|o| fl!("review-remove", option = o.as_str())),
+    );
     if changes.reordered {
-        lines.push("Change the order".into());
+        lines.push(fl!("review-reorder"));
     }
-    lines.extend(changes.warnings.iter().map(|w| format!("Warning: {w}")));
+    lines.extend(
+        changes
+            .warnings
+            .iter()
+            .map(|w| fl!("review-warning", warning = w.as_str())),
+    );
     lines.push(if reviewed.is_empty() {
-        "Result: no options".into()
+        fl!("review-result-none")
     } else {
-        format!("Result: {}", reviewed.join(" "))
+        fl!("review-result", options = reviewed.join(" "))
     });
     let mut lines: Vec<_> = lines
         .into_iter()
@@ -31,13 +47,14 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
     lines.push(details::plan(state));
 
     Some(dialog(
-        "Apply these changes?",
-        "A wrong option can stop the computer from starting. \
-         The current options are backed up first.",
+        fl!("review-title"),
+        fl!("review-body"),
         widget::column::with_children(lines)
             .spacing(space.space_xxs)
             .into(),
-        button::suggested("Apply").on_press(Message::Apply).into(),
+        button::suggested(fl!("button-apply"))
+            .on_press(Message::Apply)
+            .into(),
         window_height,
     ))
 }

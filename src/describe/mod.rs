@@ -1,7 +1,9 @@
 //! Plain-language descriptions of common kernel options.
 
+use crate::fl;
+
 /// Explains an option such as `quiet` or `loglevel=0`, if it is a known one.
-pub fn describe(option: &str) -> Option<&'static str> {
+pub fn describe(option: &str) -> Option<String> {
     let (key, value) = match option.split_once('=') {
         Some((key, value)) => (key, Some(value)),
         None => (option, None),
@@ -10,26 +12,22 @@ pub fn describe(option: &str) -> Option<&'static str> {
     let key = key.replace('-', "_");
 
     Some(match (key.as_str(), value) {
-        ("quiet", None) => "Hides most kernel messages while starting up",
-        ("splash", None) => "Shows a graphical splash screen while starting up",
-        ("ro", None) => "Mounts the system disk read-only at first, so it can be checked safely",
-        ("rw", None) => "Mounts the system disk writable from the start",
-        ("nomodeset", None) => "Uses basic graphics only; helps when the screen stays black",
-        ("root", _) => "The disk that holds your system. Startup fails if this is wrong",
-        ("initrd", _) => "The startup image loaded together with the kernel",
-        ("resume", _) => "Where the system restores from after hibernation",
-        ("loglevel", _) => "How many kernel messages appear on screen, from 0 (fewest) to 7 (most)",
-        ("systemd.show_status", _) => "Whether service status messages appear while starting up",
-        ("nvidia_drm.modeset", Some("1" | "y" | "Y")) => {
-            "Lets the NVIDIA driver manage the display, which Wayland needs"
-        }
-        ("nvidia_drm.modeset", _) => "Whether the NVIDIA driver manages the display",
-        ("mem_sleep_default", _) => "Which sleep mode is used when the computer suspends",
-        ("intel_iommu" | "amd_iommu" | "iommu", _) => {
-            "Device isolation, used to pass hardware to virtual machines"
-        }
-        ("mitigations", Some("off")) => "Turns off processor security protections for more speed",
-        ("mitigations", _) => "Controls processor security protections",
+        ("quiet", None) => fl!("describe-quiet"),
+        ("splash", None) => fl!("describe-splash"),
+        ("ro", None) => fl!("describe-ro"),
+        ("rw", None) => fl!("describe-rw"),
+        ("nomodeset", None) => fl!("describe-nomodeset"),
+        ("root", _) => fl!("describe-root"),
+        ("initrd", _) => fl!("describe-initrd"),
+        ("resume", _) => fl!("describe-resume"),
+        ("loglevel", _) => fl!("describe-loglevel"),
+        ("systemd.show_status", _) => fl!("describe-show-status"),
+        ("nvidia_drm.modeset", Some("1" | "y" | "Y")) => fl!("describe-nvidia-modeset-on"),
+        ("nvidia_drm.modeset", _) => fl!("describe-nvidia-modeset"),
+        ("mem_sleep_default", _) => fl!("describe-mem-sleep"),
+        ("intel_iommu" | "amd_iommu" | "iommu", _) => fl!("describe-iommu"),
+        ("mitigations", Some("off")) => fl!("describe-mitigations-off"),
+        ("mitigations", _) => fl!("describe-mitigations"),
         _ => return None,
     })
 }

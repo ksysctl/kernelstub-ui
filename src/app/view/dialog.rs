@@ -1,4 +1,5 @@
 use crate::app::Message;
+use crate::fl;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, Id, button, text};
 use cosmic::{Element, style};
@@ -34,7 +35,7 @@ pub fn dialog<'a>(
         .width(Length::Fill);
     let buttons = widget::row::with_capacity(2)
         .push(
-            button::standard("Cancel")
+            button::standard(fl!("button-cancel"))
                 .id(cancel_id())
                 .on_press(Message::Cancel),
         )

@@ -1,9 +1,10 @@
 //! Prints what the app would show: `cargo run --example show`
-use kernelstub_ui::{boot::BootOptions, describe::describe};
+use kernelstub_ui::{boot::BootOptions, describe::describe, fl, localize};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    localize::desktop();
     let boot = BootOptions::load()?;
-    let explain = |option: &str| describe(option).unwrap_or("No description available");
+    let explain = |option: &str| describe(option).unwrap_or_else(|| fl!("no-description"));
 
     println!("Your options");
     for c in &boot.configured {

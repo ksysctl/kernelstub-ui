@@ -1,4 +1,5 @@
 use super::conflicts::LAST_WINS;
+use crate::fl;
 
 /// Points out risky changes.
 pub(super) fn warnings(added: &[String], removed: &[String], wanted: &[String]) -> Vec<String> {
@@ -11,23 +12,19 @@ pub(super) fn warnings(added: &[String], removed: &[String], wanted: &[String]) 
             && !LAST_WINS.contains(&key.as_str())
             && wanted.iter().any(|o| o != option && name(o) == key)
         {
-            warnings.push(format!(
-                "{key} is set more than once; usually the last one wins."
-            ));
+            warnings.push(fl!("warn-repeated", key = key.as_str()));
         }
         if matches!(key.as_str(), "init" | "rdinit" | "systemd.unit") {
-            warnings.push(format!(
-                "A wrong {key} value can stop the system from starting."
-            ));
+            warnings.push(fl!("warn-wrong-value", key = key.as_str()));
         }
         if option == "mitigations=off" {
-            warnings.push("mitigations=off makes the computer less secure.".into());
+            warnings.push(fl!("warn-mitigations-off"));
         }
     }
     if removed.iter().any(|o| name(o) == "nvidia_drm.modeset")
         && !wanted.iter().any(|o| name(o) == "nvidia_drm.modeset")
     {
-        warnings.push("Without nvidia-drm.modeset the desktop may not start on NVIDIA.".into());
+        warnings.push(fl!("warn-nvidia-removed"));
     }
     warnings.sort();
     warnings.dedup();
