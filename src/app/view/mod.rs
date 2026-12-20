@@ -3,6 +3,7 @@
 mod backups;
 mod bars;
 mod details;
+mod dialog;
 mod item;
 mod options;
 mod review;
@@ -11,8 +12,8 @@ mod suggestions;
 
 pub use backups::delete;
 pub use bars::{footer, reload};
+pub use dialog::cancel_id;
 pub use options::moved_id;
-pub use review::cancel_id;
 pub use review::review;
 
 use super::{Message, State};
