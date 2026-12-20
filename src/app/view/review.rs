@@ -9,6 +9,7 @@ use cosmic::widget::{self, button, text};
 /// The confirmation before anything is applied.
 /// The changes scroll in the space left in the window, so the notice, Apply and Cancel stay visible.
 pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
+    let space = cosmic::theme::spacing();
     let reviewed = state.reviewed()?;
     let changes = Changes::between(&state.saved(), reviewed);
     let mut lines = Vec::new();
@@ -33,7 +34,9 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
         "Apply these changes?",
         "A wrong option can stop the computer from starting. \
          The current options are backed up first.",
-        widget::column::with_children(lines).spacing(8).into(),
+        widget::column::with_children(lines)
+            .spacing(space.space_xxs)
+            .into(),
         button::suggested("Apply").on_press(Message::Apply).into(),
         window_height,
     ))

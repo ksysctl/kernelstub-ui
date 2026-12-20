@@ -30,7 +30,7 @@ pub fn dialog<'a>(
     let gap = |height: u16| widget::space::vertical().height(Length::Fixed(height.into()));
     // The padding keeps the list clear of the scroll bar.
     let list = widget::container(list)
-        .padding([0, 16, 0, 0])
+        .padding([0, space.space_s, 0, 0])
         .width(Length::Fill);
     let buttons = widget::row::with_capacity(2)
         .push(

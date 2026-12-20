@@ -61,19 +61,25 @@ fn expandable(
                 .show_details
                 .then(|| scroll_box(details(), height, scrolls)),
         )
-        .spacing(8)
+        .spacing(cosmic::theme::spacing().space_xxs)
         .into()
 }
 
 /// Small text that scrolls when it is taller than `max_height`, or all of it if not `scrolls`.
 fn scroll_box<'a>(details: String, max_height: f32, scrolls: bool) -> Element<'a, Message> {
+    let space = cosmic::theme::spacing();
+    // As tall as the text at any size: monotext pins its line height to 20 px.
     let text = text::monotext(details)
-        .size(10)
-        .line_height(LineHeight::Absolute(14.into()))
+        .line_height(LineHeight::Relative(20. / 14.))
         .wrapping(Wrapping::WordOrGlyph)
         .width(Length::Fill);
     // The padding keeps the text clear of the scroll bar.
-    let content = widget::container(text).padding([8, 16, 8, 8]);
+    let content = widget::container(text).padding([
+        space.space_xxs,
+        space.space_s,
+        space.space_xxs,
+        space.space_xxs,
+    ]);
     if !scrolls {
         return widget::container(content)
             .class(cosmic::theme::Container::Card)

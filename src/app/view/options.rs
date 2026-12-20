@@ -96,7 +96,7 @@ fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
     let icon = icon::from_svg_bytes(bytes).symbolic(true);
     button::icon(icon)
         .id(move_id(up, position))
-        .padding(4)
+        .padding(cosmic::theme::spacing().space_xxxs)
         .name(format!(
             "Move {option} {label}, position {} of {count}",
             position + 1
@@ -110,9 +110,11 @@ fn mover(up: bool, moves: &Moves) -> Element<'static, Message> {
 /// passes over a dragged one.
 fn draggable<'a>(row: Element<'a, Message>, moves: Moves, dragging: bool) -> Element<'a, Message> {
     let Moves { position, busy, .. } = moves;
+    let spacing = cosmic::theme::spacing();
     // Not every icon theme has a drag handle.
     let dots =
         icon::from_svg_bytes(include_bytes!("../../../images/drag-handle.svg")).symbolic(true);
+    // Fixed, so the drag target does not shrink in compact density.
     let handle = widget::container(icon::icon(dots).size(16)).padding(8);
     // While busy the handle is only an image: no press and no grab cursor.
     let handle: Element<'_, Message> = if busy {
@@ -131,7 +133,7 @@ fn draggable<'a>(row: Element<'a, Message>, moves: Moves, dragging: bool) -> Ele
         .push(handle)
         .push(movers)
         .push(row)
-        .spacing(8)
+        .spacing(spacing.space_xxs)
         .align_y(Alignment::Center);
     drop_target(row.into(), position, dragging)
 }
@@ -160,7 +162,7 @@ fn add_field(input: &str, busy: bool) -> Element<'_, Message> {
     widget::row::with_capacity(2)
         .push(field)
         .push(button::standard("Add").on_press_maybe(can_add.then_some(Message::Add)))
-        .spacing(8)
+        .spacing(cosmic::theme::spacing().space_xxs)
         .align_y(Alignment::Center)
         .into()
 }
@@ -176,7 +178,7 @@ pub fn row<'a>(
     let control = widget::row::with_capacity(2)
         .push(text::caption(status))
         .push_maybe(action.map(|(label, message)| button::standard(label).on_press_maybe(message)))
-        .spacing(12)
+        .spacing(cosmic::theme::spacing().space_xs)
         .align_y(Alignment::Center);
     item(option, description, control)
 }

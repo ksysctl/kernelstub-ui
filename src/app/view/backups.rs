@@ -39,7 +39,7 @@ fn row(backup: &Backup, busy: bool) -> Element<'_, Message> {
     let buttons = widget::row::with_capacity(2)
         .push(button::standard("Restore").on_press_maybe((!busy).then_some(restore)))
         .push(button::standard("Delete").on_press_maybe((!busy).then_some(delete)))
-        .spacing(8);
+        .spacing(cosmic::theme::spacing().space_xxs);
     item(backup.name.as_str(), backup.options.join(" "), buttons)
 }
 

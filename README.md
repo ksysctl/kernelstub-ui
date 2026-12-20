@@ -114,6 +114,10 @@ option values (no spaces), warnings, a long backup name and a long text in the a
   Escape) closes the dialog after scrolling to the last change
 - Long options and backup names wrap and nothing runs under a button
 - The footer buttons and the add field stay usable
+- Spacing comes from the theme (`cosmic::theme::spacing()`), and the details use the theme's monospace text, with a line height relative to the text size:
+  compare dark, light and high contrast, and the compact, standard and spacious density
+  (COSMIC Settings, Desktop, Appearance), and check that the long command output, the warnings,
+  the focus rings and the disabled buttons are readable and that the drag handle stays at least 32 pixels wide
 
 Keyboard sequence for reordering, also with a fake backend and never applying: Tab to the add field,
 type an option, Tab to Add and press Enter. Tab to the Move up button of the last row and press
