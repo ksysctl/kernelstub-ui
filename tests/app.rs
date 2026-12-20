@@ -879,6 +879,81 @@ fn a_failed_check_shows_why_and_blames_no_backup() {
 }
 
 #[test]
+fn conflicts_follow_every_change_of_the_wanted_options() {
+    let mut state = state();
+    add(&mut state, "debug");
+    assert_eq!(state.conflicts.len(), 1);
+    state.update(Message::Remove(2));
+    assert!(state.conflicts.is_empty());
+
+    // A removed option that conflicts comes back with its conflict.
+    state.update(Message::Fix(list(&["quiet", "debug"])));
+    assert_eq!(state.conflicts.len(), 1);
+    state.update(Message::Remove(1));
+    assert!(state.conflicts.is_empty());
+    state.update(Message::Fix(list(&["debug"])));
+    state.update(Message::PutBack(0));
+    assert_eq!(state.wanted, ["quiet", "debug"]);
+    assert_eq!(state.conflicts.len(), 1);
+
+    // Reloading starts again from the saved options.
+    state.update(Message::Reload);
+    state.update(loaded());
+    assert!(state.conflicts.is_empty());
+}
+
+#[test]
+fn typing_and_toggling_details_keep_the_conflicts_and_the_changes() {
+    let mut state = state();
+    add(&mut state, "debug");
+    let conflicts = state.conflicts.clone();
+    assert!(state.changed());
+
+    state.update(Message::Input("nomod".into()));
+    state.update(Message::ShowDetails(true));
+    state.update(Message::ExpandDetails(true));
+    assert_eq!(state.conflicts, conflicts);
+    assert_eq!(state.wanted, ["quiet", "splash", "debug"]);
+    assert!(state.changed());
+}
+
+#[test]
+fn a_rejected_add_keeps_the_conflicts_and_the_wanted_options() {
+    let mut state = state();
+    add(&mut state, "debug");
+    let conflicts = state.conflicts.clone();
+    add(&mut state, "debug");
+    assert!(state.notice.is_some());
+    assert_eq!(state.wanted, ["quiet", "splash", "debug"]);
+    assert_eq!(state.conflicts, conflicts);
+}
+
+#[test]
+fn changed_compares_with_the_saved_options() {
+    let mut state = state();
+    assert!(!state.changed());
+    state.update(Message::Remove(0));
+    assert!(state.changed());
+    state.update(Message::PutBack(0));
+    assert!(!state.changed());
+    // Options that could not be read have nothing saved.
+    let mut broken = State::new(Err("unreadable".into()), Backups::default());
+    assert!(!broken.changed());
+    add(&mut broken, "quiet");
+    assert!(broken.changed());
+}
+
+#[test]
+fn a_restore_shows_the_conflicts_of_its_options_only_once_applied() {
+    let mut state = state();
+    state.update(Message::Restore(list(&["quiet", "debug"])));
+    assert!(state.conflicts.is_empty());
+    state.update(Message::Apply);
+    assert_eq!(state.wanted, ["quiet", "debug"]);
+    assert_eq!(state.conflicts.len(), 1);
+}
+
+#[test]
 fn a_dialog_refuses_keyboard_moves_and_keeps_the_order() {
     let dialogs = [
         Message::Review,

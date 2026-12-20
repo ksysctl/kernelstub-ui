@@ -10,21 +10,32 @@ const EXPANDED_HEIGHT: f32 = 300.;
 
 /// What applying the pending changes will do. It does not scroll by itself, as the review does.
 pub fn plan(state: &State) -> Element<'_, Message> {
-    let wanted = state.reviewed().unwrap_or(&state.wanted);
-    let steps = match Kernelstub::system() {
-        Ok(kernelstub) => kernelstub.plan(&state.saved(), wanted),
-        Err(reason) => vec![reason],
-    };
-    expandable(state, steps.join("\n"), false)
+    expandable(
+        state,
+        || {
+            let wanted = state.reviewed().unwrap_or(&state.wanted);
+            let steps = match Kernelstub::system() {
+                Ok(kernelstub) => kernelstub.plan(&state.saved(), wanted),
+                Err(reason) => vec![reason],
+            };
+            steps.join("\n")
+        },
+        false,
+    )
 }
 
 /// What kernelstub printed during the last change.
 pub fn log(state: &State) -> Element<'_, Message> {
-    expandable(state, state.log.trim().to_owned(), true)
+    expandable(state, || state.log.trim().to_owned(), true)
 }
 
 /// A checkbox that shows or hides `details`, and a button to resize their box if it `scrolls`.
-fn expandable(state: &State, details: String, scrolls: bool) -> Element<'_, Message> {
+/// The details are only made when shown.
+fn expandable(
+    state: &State,
+    details: impl FnOnce() -> String,
+    scrolls: bool,
+) -> Element<'_, Message> {
     let (label, height) = if state.expand_details {
         ("Collapse", EXPANDED_HEIGHT)
     } else {
@@ -48,7 +59,7 @@ fn expandable(state: &State, details: String, scrolls: bool) -> Element<'_, Mess
         .push_maybe(
             state
                 .show_details
-                .then(|| scroll_box(details, height, scrolls)),
+                .then(|| scroll_box(details(), height, scrolls)),
         )
         .spacing(8)
         .into()
