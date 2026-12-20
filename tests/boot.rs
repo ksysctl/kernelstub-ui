@@ -80,3 +80,25 @@ fn splits_outside_quotes_only() {
     assert_eq!(split("  a \t b\n"), ["a", "b"]);
     assert!(split("  ").is_empty());
 }
+
+#[test]
+fn counts_repeated_options_one_to_one() {
+    let parse = |config: &str, cmdline| BootOptions::parse(config, cmdline).unwrap();
+    let two = r#"{"default": {"kernel_options": ["quiet", "quiet"]}}"#;
+    let boot = parse(two, "ro quiet");
+    let inactive = boot.configured.iter().filter(|c| !c.active).count();
+    assert_eq!(inactive, 1);
+    assert!(!boot.reordered && boot.restart_needed());
+
+    let one = r#"{"default": {"kernel_options": ["quiet"]}}"#;
+    let boot = parse(one, "ro quiet quiet");
+    assert!(boot.configured[0].active && !boot.reordered);
+    assert_eq!(boot.unsaved, ["quiet"]);
+}
+
+#[test]
+fn notices_a_reorder_among_repeated_options() {
+    let config = r#"{"default": {"kernel_options": ["a", "b", "a"]}}"#;
+    assert!(!BootOptions::parse(config, "ro a b a").unwrap().reordered);
+    assert!(BootOptions::parse(config, "ro b a a").unwrap().reordered);
+}

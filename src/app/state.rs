@@ -1,7 +1,7 @@
 use super::Message;
 use crate::apply::{Backup, Kernelstub, Outcome};
 use crate::boot::{BootOptions, split};
-use crate::edit::{Conflict, check_new, conflicts, put_back};
+use crate::edit::{Conflict, check_new, conflicts, put_back, rows};
 
 /// What the window shows, without any drawing.
 #[derive(Debug)]
@@ -10,6 +10,8 @@ pub struct State {
     pub backups: Vec<Backup>,
     /// The saved options with the user's pending changes.
     pub wanted: Vec<String>,
+    /// Saved positions the user removed. Only a hint for which of equal options it was.
+    pub removed: Vec<usize>,
     /// Conflicts in `wanted`. They stay the same during a drag, so the rows do not jump.
     pub conflicts: Vec<Conflict>,
     /// Position in `wanted` of the option being dragged.
@@ -43,6 +45,7 @@ impl State {
             boot,
             backups,
             wanted: Vec::new(),
+            removed: Vec::new(),
             conflicts: Vec::new(),
             dragging: None,
             input: String::new(),
@@ -100,9 +103,18 @@ impl State {
             Message::Reload | Message::Discard => self.reload(),
             Message::Input(input) => self.input = input,
             Message::Add => self.add_input(),
-            Message::Remove(option) => self.wanted.retain(|o| *o != option),
-            Message::PutBack(option) => {
-                self.wanted = put_back(&option, &self.saved(), &self.wanted);
+            Message::Remove(position) if position < self.wanted.len() => {
+                let rows = rows(&self.saved(), &self.wanted, &self.removed);
+                let saved = rows.iter().find(|r| r.wanted == Some(position));
+                if let Some(saved) = saved.and_then(|r| r.saved) {
+                    self.removed.push(saved);
+                }
+                self.wanted.remove(position);
+            }
+            Message::Remove(_) => {}
+            Message::PutBack(position) => {
+                self.wanted = put_back(position, &self.saved(), &self.wanted, &self.removed);
+                self.removed.retain(|&i| i != position);
             }
             Message::Drag(position) => self.dragging = Some(position),
             Message::DragOver(position) => {
@@ -113,7 +125,7 @@ impl State {
                 }
             }
             Message::Drop => {}
-            Message::Fix(options) => self.wanted = options,
+            Message::Fix(options) => self.replace(options),
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
             Message::ExpandDetails(expand) => self.expand_details = expand,
@@ -174,8 +186,13 @@ impl State {
         self.input.clear();
     }
 
-    fn restore(&mut self, options: Vec<String>) {
+    fn replace(&mut self, options: Vec<String>) {
         self.wanted = options;
+        self.removed.clear();
+    }
+
+    fn restore(&mut self, options: Vec<String>) {
+        self.replace(options);
         self.reviewing = self.changed();
         if !self.reviewing {
             self.notice = Some("That backup matches the saved options.".into());

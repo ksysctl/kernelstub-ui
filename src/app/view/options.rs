@@ -1,7 +1,7 @@
 use crate::app::{Message, State};
 use crate::boot::BootOptions;
 use crate::describe::describe;
-use crate::edit::put_back;
+use crate::edit::rows;
 use cosmic::Element;
 use cosmic::iced::mouse::Interaction;
 use cosmic::iced::{Alignment, Length};
@@ -10,31 +10,22 @@ use std::borrow::Cow;
 
 /// The options in order, including removed ones, and a field to add more.
 pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Message> {
-    let saved = state.saved();
-    let shown = saved
-        .iter()
-        .filter(|o| !state.wanted.contains(o))
-        .fold(state.wanted.clone(), |shown, o| put_back(o, &saved, &shown));
-
     let mut section = settings::section().title("Your options");
-    let mut position = 0;
-    for option in shown {
-        if !state.wanted.contains(&option) {
-            let undo = ("Undo", Message::PutBack(option.clone()));
-            section = section.add(row(option, "Will be removed", Some(undo)));
+    for r in rows(&state.saved(), &state.wanted, &state.removed) {
+        let Some(position) = r.wanted else {
+            let undo = ("Undo", Message::PutBack(r.saved.unwrap_or_default()));
+            section = section.add(row(r.option, "Will be removed", Some(undo)));
             continue;
-        }
-        let configured = boot.configured.iter().find(|c| c.option == option);
-        let (status, label) = match configured {
+        };
+        let (status, label) = match r.saved.map(|i| &boot.configured[i]) {
             _ if state.dragging == Some(position) => ("Moving", "Remove"),
             Some(c) if c.active => ("Active", "Remove"),
             Some(_) => ("After restart", "Remove"),
             None => ("Will be added", "Undo"),
         };
-        let remove = (label, Message::Remove(option.clone()));
-        let row = row(option, status, Some(remove));
+        let remove = (label, Message::Remove(position));
+        let row = row(r.option, status, Some(remove));
         section = section.add(draggable(row, position, state.dragging.is_some()));
-        position += 1;
     }
     section.add(add_field(&state.input)).into()
 }

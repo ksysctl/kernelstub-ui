@@ -6,8 +6,10 @@ pub enum Message {
     Reload,
     Input(String),
     Add,
-    Remove(String),
-    PutBack(String),
+    /// Removes the option at this position in the wanted options.
+    Remove(usize),
+    /// Puts back the option at this position in the saved options.
+    PutBack(usize),
     /// Starts dragging the option at this position.
     Drag(usize),
     /// The dragged option is now over this position.

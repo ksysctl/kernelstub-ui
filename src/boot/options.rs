@@ -1,4 +1,4 @@
-use super::{CONFIG_PATH, Error, is_system, saved_options, split};
+use super::{CONFIG_PATH, Error, is_system, matching, reordered, saved_options, split};
 use std::fs;
 
 const CMDLINE_PATH: &str = "/proc/cmdline";
@@ -31,26 +31,25 @@ impl BootOptions {
         let saved = saved_options(config)?;
         let running = split(cmdline);
 
-        let reordered = !saved
-            .iter()
-            .filter(|option| running.contains(option))
-            .eq(running.iter().filter(|option| saved.contains(option)));
+        let pairs = matching(&saved, &running);
         let (system, unsaved) = running
             .iter()
-            .filter(|option| !saved.contains(option))
-            .cloned()
+            .enumerate()
+            .filter(|(j, _)| !pairs.contains(&Some(*j)))
+            .map(|(_, option)| option.clone())
             .partition(|option| is_system(option));
         let configured = saved
             .into_iter()
-            .map(|option| Configured {
-                active: running.contains(&option),
+            .zip(&pairs)
+            .map(|(option, pair)| Configured {
+                active: pair.is_some(),
                 option,
             })
             .collect();
 
         Ok(Self {
             configured,
-            reordered,
+            reordered: reordered(&pairs),
             system,
             unsaved,
         })

@@ -1,4 +1,4 @@
-use kernelstub_ui::edit::{Changes, check_new, conflicts, put_back};
+use kernelstub_ui::edit::{Changes, check_new, conflicts, put_back, rows};
 
 fn list(options: &[&str]) -> Vec<String> {
     options.iter().map(|o| (*o).to_owned()).collect()
@@ -85,13 +85,13 @@ fn accepts_ordinary_options() {
 
 #[test]
 fn puts_options_back_in_place() {
-    let wanted = put_back("b", &list(&["a", "b", "c"]), &list(&["a", "new"]));
+    let wanted = put_back(1, &list(&["a", "b", "c"]), &list(&["a", "new"]), &[1]);
     assert_eq!(wanted, ["a", "b", "new"]);
 }
 
 #[test]
 fn puts_options_back_without_losing_a_new_order() {
-    let wanted = put_back("b", &list(&["a", "b", "c"]), &list(&["c", "a"]));
+    let wanted = put_back(1, &list(&["a", "b", "c"]), &list(&["c", "a"]), &[1]);
     assert_eq!(wanted, ["c", "a", "b"]);
 }
 
@@ -131,6 +131,65 @@ fn fixes_options_that_defeat_quiet() {
 fn fixes_options_where_only_the_last_counts() {
     assert_eq!(fixes(&["loglevel=3", "a", "loglevel=0"]), ["a loglevel=0"]);
     assert_eq!(fixes(&["resume=x", "resume=x"]), ["resume=x"]);
+}
+
+#[test]
+fn keeping_the_last_value_leaves_other_options_alone() {
+    assert_eq!(
+        fixes(&["loglevel=3", "splash", "splash", "loglevel=3"]),
+        ["splash splash loglevel=3"]
+    );
+}
+
+#[test]
+fn removing_one_duplicate_is_not_a_reorder() {
+    let changes = Changes::between(
+        &list(&["quiet", "quiet", "splash"]),
+        &list(&["quiet", "splash"]),
+    );
+    assert_eq!(changes.removed, ["quiet"]);
+    assert!(changes.added.is_empty());
+    assert!(!changes.reordered);
+    let changes = Changes::between(
+        &list(&["quiet", "splash", "quiet"]),
+        &list(&["splash", "quiet"]),
+    );
+    assert_eq!(changes.removed, ["quiet"]);
+    assert!(!changes.reordered);
+}
+
+#[test]
+fn a_duplicate_moved_past_others_is_a_reorder() {
+    let changes = Changes::between(&list(&["a", "b", "a"]), &list(&["b", "a", "a"]));
+    assert!(changes.reordered);
+    assert!(changes.added.is_empty() && changes.removed.is_empty());
+}
+
+#[test]
+fn puts_back_the_chosen_duplicate() {
+    let saved = list(&["quiet", "splash", "quiet"]);
+    assert_eq!(
+        put_back(2, &saved, &list(&["quiet", "splash"]), &[2]),
+        saved
+    );
+    assert_eq!(
+        put_back(0, &saved, &list(&["splash", "quiet"]), &[0]),
+        saved
+    );
+    // Not a removed option, or out of range.
+    assert_eq!(put_back(1, &saved, &saved, &[]), saved);
+    assert_eq!(put_back(9, &saved, &saved, &[]), saved);
+}
+
+#[test]
+fn rows_show_the_removed_duplicate() {
+    let saved = list(&["quiet", "splash", "quiet"]);
+    let rows = rows(&saved, &list(&["splash", "quiet"]), &[0]);
+    let shown: Vec<_> = rows.iter().map(|r| (r.saved, r.wanted)).collect();
+    assert_eq!(
+        shown,
+        [(Some(0), None), (Some(1), Some(0)), (Some(2), Some(1))]
+    );
 }
 
 #[test]
@@ -181,4 +240,32 @@ fn review_warns_about_conflicts() {
         .len(),
         1
     );
+}
+
+#[test]
+fn the_hint_picks_which_adjacent_copy_is_removed() {
+    let saved = list(&["quiet", "quiet", "splash"]);
+    let wanted = list(&["quiet", "splash"]);
+    let at = |removed: &[usize]| -> Vec<_> {
+        rows(&saved, &wanted, removed)
+            .iter()
+            .map(|r| (r.saved, r.wanted))
+            .collect()
+    };
+    assert_eq!(at(&[0])[0], (Some(0), None));
+    assert_eq!(at(&[1])[1], (Some(1), None));
+    assert_eq!(put_back(0, &saved, &wanted, &[0]), saved);
+    assert_eq!(put_back(1, &saved, &wanted, &[1]), saved);
+}
+
+#[test]
+fn a_wrong_hint_never_hides_or_invents_an_option() {
+    let saved = list(&["quiet", "quiet", "splash"]);
+    // Both copies listed but one is wanted: it still pairs.
+    let all = rows(&saved, &list(&["quiet", "splash"]), &[0, 1, 2, 9]);
+    assert_eq!(all.len(), 3);
+    assert_eq!(all.iter().filter(|r| r.wanted.is_some()).count(), 2);
+    // Listed but nothing was removed.
+    let none = rows(&saved, &saved, &[0, 1]);
+    assert!(none.iter().all(|r| r.wanted.is_some()));
 }
