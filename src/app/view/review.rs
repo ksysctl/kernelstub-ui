@@ -34,10 +34,7 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
         "A wrong option can stop the computer from starting. \
          The current options are backed up first.",
         widget::column::with_children(lines).spacing(8).into(),
-        (
-            button::standard("Cancel").on_press(Message::Cancel).into(),
-            button::suggested("Apply").on_press(Message::Apply).into(),
-        ),
+        button::suggested("Apply").on_press(Message::Apply).into(),
         window_height,
     ))
 }

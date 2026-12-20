@@ -8,7 +8,9 @@ Notable changes to this project. The format follows
 
 ### Added
 
-- Drag options to change their order
+- Drag options to change their order, or move them with the Move up and Move down buttons of
+  each row, which work with the keyboard and keep the focus on the moved option
+  (disabled while a dialog is open). A dialog starts with the focus on Cancel
 - Suggestions when options work against each other, with a button to fix most of them
 - The review step says when the order changes
 - A "Loading…" status: options and backups are read in the background at startup, on reload,

@@ -305,6 +305,116 @@ fn dragging_changes_the_order() {
     assert_eq!(state.wanted, ["splash", "nomodeset", "quiet"]);
 }
 
+fn three() -> State {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state
+}
+
+#[test]
+fn moving_with_buttons_changes_the_order() {
+    let mut state = three();
+    state.update(Message::MoveDown(0));
+    assert_eq!(state.wanted, ["splash", "quiet", "nomodeset"]);
+    state.update(Message::MoveUp(2));
+    assert_eq!(state.wanted, ["splash", "nomodeset", "quiet"]);
+    // A first row cannot go up and a last row cannot go down.
+    state.update(Message::MoveUp(0));
+    state.update(Message::MoveDown(2));
+    assert_eq!(state.wanted, ["splash", "nomodeset", "quiet"]);
+    assert_eq!(state.accepted_move(&Message::MoveUp(0)), None);
+    assert_eq!(state.accepted_move(&Message::MoveDown(2)), None);
+    assert_eq!(state.accepted_move(&Message::MoveUp(1)), Some((1, 0)));
+    assert_eq!(state.accepted_move(&Message::MoveDown(1)), Some((1, 2)));
+}
+
+#[test]
+fn a_single_row_cannot_move() {
+    let mut state = state();
+    state.update(Message::Fix(list(&["quiet"])));
+    for message in [Message::MoveUp(0), Message::MoveDown(0)] {
+        assert_eq!(state.accepted_move(&message), None);
+        state.update(message);
+    }
+    assert_eq!(state.wanted, ["quiet"]);
+}
+
+#[test]
+fn moves_outside_the_list_are_ignored() {
+    let mut state = three();
+    for message in [
+        Message::MoveUp(3),
+        Message::MoveUp(99),
+        Message::MoveDown(99),
+    ] {
+        assert_eq!(state.accepted_move(&message), None);
+        state.update(message);
+    }
+    assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
+    state.update(Message::Drag(0));
+    state.update(Message::DragOver(9));
+    state.update(Message::DragOver(1));
+    assert_eq!(state.wanted, ["splash", "quiet", "nomodeset"]);
+}
+
+#[test]
+fn a_keyboard_move_gives_the_result_of_a_drag() {
+    for (from, to) in [(0, 1), (1, 0), (1, 2), (2, 1)] {
+        let (mut dragged, mut moved) = (three(), three());
+        dragged.update(Message::Drag(from));
+        dragged.update(Message::DragOver(to));
+        dragged.update(Message::Drop);
+        moved.update(if to < from {
+            Message::MoveUp(from)
+        } else {
+            Message::MoveDown(from)
+        });
+        assert_eq!(moved.wanted, dragged.wanted);
+        assert_eq!(moved.dragging, None);
+    }
+}
+
+#[test]
+fn a_keyboard_move_refreshes_conflicts_and_the_notice_at_once() {
+    let mut state = state();
+    state.update(Message::Fix(list(&["loglevel=0", "quiet"])));
+    assert_eq!(state.conflicts.len(), 1);
+    state.notice = Some("Old.".into());
+    state.update(Message::MoveDown(0));
+    assert_eq!(state.wanted, ["quiet", "loglevel=0"]);
+    assert!(state.conflicts.is_empty());
+    assert_eq!(state.notice, None);
+}
+
+#[test]
+fn duplicates_move_one_at_a_time() {
+    let config = r#"{"default": {"kernel_options": ["a", "b", "a"]}}"#;
+    let boot = BootOptions::parse(config, "ro a b a").unwrap();
+    let mut state = State::new(Ok(boot), Backups::default());
+    state.update(Message::MoveDown(0));
+    assert_eq!(state.wanted, ["b", "a", "a"]);
+    assert_eq!(state.accepted_move(&Message::MoveDown(1)), Some((1, 2)));
+    state.update(Message::MoveDown(1));
+    assert_eq!(state.wanted, ["b", "a", "a"]);
+    state.update(Message::MoveUp(2));
+    assert_eq!(state.wanted, ["b", "a", "a"]);
+    state.update(Message::MoveUp(1));
+    assert_eq!(state.wanted, ["a", "b", "a"]);
+}
+
+#[test]
+fn managed_options_do_not_move_but_can_be_passed() {
+    let config = r#"{"default": {"kernel_options": ["root=old", "quiet", "splash"]}}"#;
+    let boot = BootOptions::parse(config, "ro quiet splash").unwrap();
+    let mut state = State::new(Ok(boot), Backups::default());
+    assert_eq!(state.accepted_move(&Message::MoveDown(0)), None);
+    state.update(Message::MoveDown(0));
+    assert_eq!(state.wanted, ["root=old", "quiet", "splash"]);
+    state.update(Message::MoveUp(1));
+    assert_eq!(state.wanted, ["quiet", "root=old", "splash"]);
+    assert_eq!(state.accepted_move(&Message::MoveUp(1)), None);
+}
+
 #[test]
 fn removing_while_dragging_ends_the_drag() {
     let mut state = state();
@@ -482,6 +592,8 @@ fn nothing_changes_while_busy_except_details() {
             Message::Remove(0),
             Message::PutBack(0),
             Message::Drag(0),
+            Message::MoveUp(1),
+            Message::MoveDown(0),
             Message::Fix(list(&["a"])),
             Message::Restore(list(&["old"])),
             Message::Review,
@@ -767,6 +879,40 @@ fn a_failed_check_shows_why_and_blames_no_backup() {
 }
 
 #[test]
+fn a_dialog_refuses_keyboard_moves_and_keeps_the_order() {
+    let dialogs = [
+        Message::Review,
+        Message::Restore(list(&["old"])),
+        Message::Delete(list(&["backup"])),
+    ];
+    for open in dialogs {
+        let mut state = three();
+        state.update(Message::MoveDown(0));
+        let order = state.wanted.clone();
+        state.update(open.clone());
+        assert!(state.dialog_open(), "{open:?}");
+        for message in [Message::MoveUp(1), Message::MoveDown(1)] {
+            assert_eq!(state.accepted_move(&message), None, "{open:?}");
+            state.update(message);
+        }
+        state.update(Message::Cancel);
+        assert_eq!(state.wanted, order, "{open:?}");
+        assert_eq!(state.accepted_move(&Message::MoveDown(1)), Some((1, 2)));
+    }
+}
+
+#[test]
+fn focus_goes_into_a_dialog_only_when_it_opens() {
+    let mut state = three();
+    let was = state.dialog_open();
+    state.update(Message::Review);
+    assert!(state.dialog_opened(was));
+    assert!(!state.dialog_opened(state.dialog_open()), "already open");
+    state.update(Message::Cancel);
+    assert!(!state.dialog_opened(true), "closed");
+}
+
+#[test]
 fn an_open_dialog_ignores_every_editor_message() {
     let editor = [
         Message::Reload,
@@ -783,6 +929,8 @@ fn an_open_dialog_ignores_every_editor_message() {
         Message::Review,
         Message::Delete(list(&["backup"])),
         Message::DeleteOlder,
+        Message::MoveUp(1),
+        Message::MoveDown(0),
     ];
     let dialogs = [
         Message::Review,

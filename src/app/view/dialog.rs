@@ -1,6 +1,6 @@
 use crate::app::Message;
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{self, text};
+use cosmic::widget::{self, Id, button, text};
 use cosmic::{Element, style};
 use std::borrow::Cow;
 
@@ -8,8 +8,13 @@ const WIDTH: f32 = 570.;
 /// Space left above and below a dialog that fills the window.
 const MARGIN: f32 = 16.;
 
-/// A dialog like `widget::dialog` with a list that scrolls in the height that the title, notice
-/// and buttons leave, whatever the text size or translation.
+/// The Cancel button of a dialog. Focus starts there, as a stray Enter does nothing harmful.
+pub fn cancel_id() -> Id {
+    Id::new("dialog-cancel")
+}
+
+/// A dialog like `widget::dialog`, with a Cancel button and a list that scrolls in the height that
+/// the title, notice and buttons leave, whatever the text size or translation.
 ///
 /// This relies on how a column that shrinks to its width lays out its children: the ones that
 /// fill the width come last. So only `list` may have a width of `Fill`, or the buttons would get
@@ -18,7 +23,7 @@ pub fn dialog<'a>(
     title: impl Into<Cow<'a, str>> + 'a,
     notice: impl Into<Cow<'a, str>> + 'a,
     list: Element<'a, Message>,
-    (secondary, primary): (Element<'a, Message>, Element<'a, Message>),
+    primary: Element<'a, Message>,
     window_height: f32,
 ) -> Element<'a, Message> {
     let space = cosmic::theme::spacing();
@@ -28,7 +33,11 @@ pub fn dialog<'a>(
         .padding([0, 16, 0, 0])
         .width(Length::Fill);
     let buttons = widget::row::with_capacity(2)
-        .push(secondary)
+        .push(
+            button::standard("Cancel")
+                .id(cancel_id())
+                .on_press(Message::Cancel),
+        )
         .push(primary)
         .spacing(space.space_xxs);
     let content = widget::column::with_capacity(7)

@@ -112,6 +112,11 @@ impl State {
         )
     }
 
+    /// Whether a dialog opened since `was_open`, so the focus has to go into it.
+    pub fn dialog_opened(&self, was_open: bool) -> bool {
+        !was_open && self.dialog_open()
+    }
+
     /// The names of the backups waiting for confirmation to be deleted.
     pub fn deleting(&self) -> &[String] {
         match &self.activity {
@@ -192,12 +197,19 @@ impl State {
             Message::Drag(position) => self.dragging = Some(position),
             Message::DragOver(position) => {
                 if let Some(from) = dragging {
-                    let option = self.wanted.remove(from);
-                    self.wanted.insert(position, option);
-                    self.dragging = Some(position);
+                    self.dragging = Some(if self.move_option(from, position) {
+                        position
+                    } else {
+                        from
+                    });
                 }
             }
             Message::Drop => {}
+            Message::MoveUp(_) | Message::MoveDown(_) => {
+                if let Some((from, to)) = self.accepted_move(&message) {
+                    self.move_option(from, to);
+                }
+            }
             Message::Fix(options) => self.replace(options),
             Message::Restore(options) => self.restore(options),
             Message::ShowDetails(show) => self.show_details = show,
@@ -291,6 +303,25 @@ impl State {
         rows(&saved, &self.wanted, &self.removed)
             .iter()
             .any(|r| r.wanted == Some(position) && r.saved.is_some() && is_system(&r.option))
+    }
+
+    /// The positions a move message goes from and to, if it is accepted now.
+    pub fn accepted_move(&self, message: &Message) -> Option<(usize, usize)> {
+        let (from, to) = message.step()?;
+        let inside = from < self.wanted.len() && to < self.wanted.len();
+        (!self.busy() && !self.dialog_open() && inside && !self.is_managed(from))
+            .then_some((from, to))
+    }
+
+    /// Moves an option to another position. Returns whether it did.
+    fn move_option(&mut self, from: usize, to: usize) -> bool {
+        let len = self.wanted.len();
+        if from >= len || to >= len {
+            return false;
+        }
+        let option = self.wanted.remove(from);
+        self.wanted.insert(to, option);
+        true
     }
 
     fn add_input(&mut self) {

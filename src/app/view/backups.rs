@@ -63,12 +63,9 @@ pub fn delete(state: &State, window_height: f32) -> Option<Element<'_, Message>>
         title,
         "This cannot be undone. Your current boot options do not change.",
         widget::column::with_children(names).into(),
-        (
-            button::standard("Cancel").on_press(Message::Cancel).into(),
-            button::destructive("Delete")
-                .on_press(Message::ConfirmDelete)
-                .into(),
-        ),
+        button::destructive("Delete")
+            .on_press(Message::ConfirmDelete)
+            .into(),
         window_height,
     ))
 }
