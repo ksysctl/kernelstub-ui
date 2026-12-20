@@ -1,6 +1,6 @@
 use crate::boot::saved_options;
 use std::fs;
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -36,34 +36,58 @@ impl Backups {
 /// Available backups. Only names are listed, then files are read from the newest until
 /// `SHOWN` usable ones are found. A missing folder is empty.
 pub(super) fn list(folder: &Path) -> Backups {
-    list_with(folder, |path| fs::read_to_string(path))
+    list_with(folder, read_backup)
 }
 
 /// Like `list`, reading file contents with `read`.
-pub fn list_with(folder: &Path, mut read: impl FnMut(&Path) -> io::Result<String>) -> Backups {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Backups::default(),
-        Err(e) => {
-            return Backups {
-                problem: Some(format!("Could not read {}: {e}", folder.display())),
-                ..Backups::default()
-            };
-        }
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
-            // Not following links: only plain files are read.
-            if !entry.file_type().ok()?.is_file() {
-                return None;
+pub fn list_with(folder: &Path, read: impl FnMut(&Path) -> io::Result<String>) -> Backups {
+    match fs::read_dir(folder) {
+        Ok(entries) => list_entries(folder, entries, read),
+        Err(e) if e.kind() == ErrorKind::NotFound => Backups::default(),
+        Err(e) => Backups {
+            problem: Some(format!("Could not read {}: {e}", folder.display())),
+            ..Backups::default()
+        },
+    }
+}
+
+/// Like `list_with`, for the entries of the folder. Errors while going through them are
+/// reported, and what was found before is kept.
+pub fn list_entries(
+    folder: &Path,
+    entries: impl Iterator<Item = io::Result<fs::DirEntry>>,
+    mut read: impl FnMut(&Path) -> io::Result<String>,
+) -> Backups {
+    let mut names = Vec::new();
+    let mut skipped = Vec::new();
+    let mut problem = None;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                problem = Some(format!("Could not read all of {}: {e}", folder.display()));
+                continue;
             }
-            let name = entry.file_name().into_string().ok()?;
-            Some(name.strip_suffix(".json")?.to_owned())
-        })
-        .collect();
+        };
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Some(name) = name.strip_suffix(".json") else {
+            continue;
+        };
+        // Not following links: only plain files are read.
+        match entry.file_type() {
+            Ok(kind) if kind.is_file() => names.push(name.to_owned()),
+            Ok(_) => {}
+            Err(_) => skipped.push(name.to_owned()),
+        }
+    }
     names.sort_by(|a, b| b.cmp(a));
-    let mut backups = Backups::default();
+    let mut backups = Backups {
+        skipped,
+        problem,
+        ..Backups::default()
+    };
     let mut names = names.into_iter();
     while backups.newest.len() < SHOWN {
         let Some(name) = names.next() else { break };
@@ -147,4 +171,19 @@ fn write_new(folder: &Path, name: &str, content: &str) -> std::io::Result<()> {
         .open(folder.join(name))?;
     file.write_all(content.as_bytes())?;
     file.sync_all()
+}
+
+/// Reads a backup. The file is opened without following links or waiting on special files,
+/// and must be a plain file once open, so a backup replaced after listing is not read.
+pub(super) fn read_backup(path: &Path) -> io::Result<String> {
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("not a plain file"));
+    }
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    Ok(content)
 }

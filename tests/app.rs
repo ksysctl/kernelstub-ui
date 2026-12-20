@@ -3,6 +3,7 @@
 use kernelstub_ui::app::{Activity, Message, Request, State};
 use kernelstub_ui::apply::{Backup, Backups, Outcome, Saved};
 use kernelstub_ui::boot::BootOptions;
+use kernelstub_ui::edit::rows;
 
 /// Starts with `quiet splash` saved.
 fn state() -> State {
@@ -763,4 +764,124 @@ fn a_failed_check_shows_why_and_blames_no_backup() {
     assert_eq!(state.activity, Activity::Idle);
     assert_eq!(state.backups.older, ["old"]);
     assert!(state.backups.skipped.is_empty());
+}
+
+#[test]
+fn an_open_dialog_ignores_every_editor_message() {
+    let editor = [
+        Message::Reload,
+        Message::Input("x".into()),
+        Message::Add,
+        Message::Remove(0),
+        Message::PutBack(0),
+        Message::Drag(1),
+        Message::DragOver(0),
+        Message::Drop,
+        Message::Fix(list(&["fixed"])),
+        Message::Restore(list(&["other"])),
+        Message::Discard,
+        Message::Review,
+        Message::Delete(list(&["backup"])),
+        Message::DeleteOlder,
+    ];
+    let dialogs = [
+        Message::Review,
+        Message::Restore(list(&["old"])),
+        Message::Delete(list(&["first"])),
+    ];
+    for open in dialogs {
+        for message in &editor {
+            let mut state = state();
+            add(&mut state, "nomodeset");
+            add(&mut state, "quiet"); // Leaves a notice behind.
+            state.update(Message::Input("deb".into()));
+            state.update(open.clone());
+            let before = format!("{state:?}");
+            assert_eq!(state.update(message.clone()), None);
+            assert_eq!(format!("{state:?}"), before, "{open:?} then {message:?}");
+        }
+    }
+}
+
+#[test]
+fn restore_then_remove_then_cancel_keeps_the_draft() {
+    let mut state = state();
+    state.update(Message::Restore(list(&["old"])));
+    state.update(Message::Remove(0));
+    state.update(Message::Cancel);
+    assert_eq!(state.wanted, ["quiet", "splash"]);
+}
+
+/// `quiet quiet splash` saved, but only `quiet splash` running: the second copy is active.
+fn adjacent() -> State {
+    let config = r#"{"default": {"kernel_options": ["quiet", "quiet", "splash"]}}"#;
+    let boot = BootOptions::parse(config, "ro quiet splash").unwrap();
+    State::new(Ok(boot), Backups::default())
+}
+
+fn shown(state: &State) -> Vec<(Option<usize>, Option<usize>)> {
+    rows(&state.saved(), &state.wanted, &state.removed)
+        .iter()
+        .map(|r| (r.saved, r.wanted))
+        .collect()
+}
+
+#[test]
+fn removing_an_adjacent_copy_keeps_which_one_it_was() {
+    let mut state = adjacent();
+    assert!(!state.boot.as_ref().unwrap().configured[0].active);
+    assert!(state.boot.as_ref().unwrap().configured[1].active);
+    state.update(Message::Remove(0));
+    assert_eq!(
+        shown(&state),
+        [(Some(0), None), (Some(1), Some(0)), (Some(2), Some(1))]
+    );
+    state.update(Message::PutBack(0));
+    assert!(!state.changed());
+
+    state.update(Message::Remove(1));
+    assert_eq!(
+        shown(&state),
+        [(Some(0), Some(0)), (Some(1), None), (Some(2), Some(1))]
+    );
+    state.update(Message::PutBack(1));
+    assert!(!state.changed());
+}
+
+#[test]
+fn undoes_both_adjacent_copies_in_any_order() {
+    for order in [[0, 1], [1, 0]] {
+        let mut state = adjacent();
+        state.update(Message::Remove(0));
+        state.update(Message::Remove(0));
+        assert_eq!(state.wanted, ["splash"]);
+        for position in order {
+            state.update(Message::PutBack(position));
+        }
+        assert!(!state.changed(), "undo order {order:?}");
+    }
+}
+
+#[test]
+fn a_removed_copy_typed_back_pairs_with_its_row() {
+    let mut state = adjacent();
+    state.update(Message::Remove(0));
+    state.update(Message::Remove(0));
+    add(&mut state, "quiet");
+    assert_eq!(state.wanted, ["splash", "quiet"]);
+    let rows = shown(&state);
+    assert_eq!(rows.iter().filter(|r| r.1.is_none()).count(), 1);
+    assert_eq!(rows.iter().filter(|r| r.0.is_none()).count(), 0);
+}
+
+#[test]
+fn a_dropped_hint_is_forgotten() {
+    let mut state = adjacent();
+    state.update(Message::Remove(0));
+    state.update(Message::Fix(list(&["quiet", "splash"])));
+    assert!(state.removed.is_empty());
+    state.update(Message::Remove(0));
+    state.update(Message::Discard);
+    state.update(loaded());
+    assert!(state.removed.is_empty());
 }
