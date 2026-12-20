@@ -10,9 +10,25 @@ pub struct Row {
     pub wanted: Option<usize>,
 }
 
+/// Pairs saved with wanted options. `removed` are saved positions the user removed: they are
+/// paired last, so among equal options the chosen copy is the one left unpaired. It is only a
+/// hint: a listed option that is wanted still pairs, so no option is hidden or invented.
+fn pairs(saved: &[String], wanted: &[String], removed: &[usize]) -> Vec<Option<usize>> {
+    let kept: Vec<usize> = (0..saved.len()).filter(|i| !removed.contains(i)).collect();
+    let kept_options: Vec<String> = kept.iter().map(|&i| saved[i].clone()).collect();
+    let mut pairs = vec![None; saved.len()];
+    for (&i, pair) in kept.iter().zip(matching(&kept_options, wanted)) {
+        pairs[i] = pair;
+    }
+    for i in (0..saved.len()).filter(|i| removed.contains(i)) {
+        pairs[i] = (0..wanted.len()).find(|j| !pairs.contains(&Some(*j)) && wanted[*j] == saved[i]);
+    }
+    pairs
+}
+
 /// The wanted options in order, with removed ones back where they were saved.
-pub fn rows(saved: &[String], wanted: &[String]) -> Vec<Row> {
-    let pairs = matching(saved, wanted);
+pub fn rows(saved: &[String], wanted: &[String], removed: &[usize]) -> Vec<Row> {
+    let pairs = pairs(saved, wanted, removed);
     let mut rows: Vec<Row> = wanted
         .iter()
         .enumerate()
@@ -43,8 +59,13 @@ pub fn rows(saved: &[String], wanted: &[String]) -> Vec<Row> {
 
 /// Puts a removed option back, after the saved option before it that is still wanted.
 /// Does nothing if the position is not a removed option.
-pub fn put_back(position: usize, saved: &[String], wanted: &[String]) -> Vec<String> {
-    let pairs = matching(saved, wanted);
+pub fn put_back(
+    position: usize,
+    saved: &[String],
+    wanted: &[String],
+    removed: &[usize],
+) -> Vec<String> {
+    let pairs = pairs(saved, wanted, removed);
     let mut wanted = wanted.to_vec();
     if pairs.get(position) == Some(&None) {
         let at = pairs[..position]

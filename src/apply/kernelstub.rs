@@ -157,7 +157,7 @@ impl Kernelstub {
 
     /// Splits the named backups into readable ones and skipped ones.
     pub fn check_backups(&self, names: &[String]) -> (Vec<String>, Vec<String>) {
-        backup::check_with(&self.backups, names, |path| fs::read_to_string(path))
+        backup::check_with(&self.backups, names, backup::read_backup)
     }
 
     /// Deletes the named backups. Returns the ones that are left, and what went wrong.

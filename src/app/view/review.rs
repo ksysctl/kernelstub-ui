@@ -1,18 +1,14 @@
 use super::details;
+use super::dialog::dialog;
 use crate::app::{Message, State};
 use crate::edit::Changes;
 use crate::fl;
 use cosmic::Element;
-use cosmic::iced::Length;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, button, text};
 
-/// Height the dialog needs besides the changes: title, notice, buttons, margins and some room to spare.
-const OTHER_HEIGHT: f32 = 300.;
-const MIN_HEIGHT: f32 = 80.;
-
 /// The confirmation before anything is applied.
-/// `window_height` bounds the scrolling changes, so Apply and Cancel stay visible.
+/// The changes scroll in the space left in the window, so the notice, Apply and Cancel stay visible.
 pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>> {
     let space = cosmic::theme::spacing();
     let reviewed = state.reviewed()?;
@@ -50,25 +46,15 @@ pub fn review(state: &State, window_height: f32) -> Option<Element<'_, Message>>
         .collect();
     lines.push(details::plan(state));
 
-    Some(
-        widget::dialog()
-            .width(Length::Fill)
-            .max_width(570.)
-            .title(fl!("review-title"))
-            .body(fl!("review-body"))
-            .control(
-                widget::container(widget::scrollable(
-                    // The padding keeps the text clear of the scroll bar.
-                    widget::container(
-                        widget::column::with_children(lines).spacing(space.space_xxs),
-                    )
-                    .padding([0, space.space_s, 0, 0])
-                    .width(Length::Fill),
-                ))
-                .max_height((window_height - OTHER_HEIGHT).max(MIN_HEIGHT)),
-            )
-            .primary_action(button::suggested(fl!("button-apply")).on_press(Message::Apply))
-            .secondary_action(button::standard(fl!("button-cancel")).on_press(Message::Cancel))
+    Some(dialog(
+        fl!("review-title"),
+        fl!("review-body"),
+        widget::column::with_children(lines)
+            .spacing(space.space_xxs)
             .into(),
-    )
+        button::suggested(fl!("button-apply"))
+            .on_press(Message::Apply)
+            .into(),
+        window_height,
+    ))
 }
