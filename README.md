@@ -107,7 +107,8 @@ The layout is not covered by tests. After changing a view, check it by hand with
 option values (no spaces), warnings, a long backup name and a long text in the add field, at
 720x640 and 600x480, at normal and increased text scale, using a fake backend and never applying:
 
-- The review dialog scrolls its changes and plan; Apply and Cancel and the boot-risk notice stay visible
+- The review dialog (and the delete confirmation) scrolls its list in the space left in the window; Apply and
+  Cancel and the boot-risk notice stay visible, also with a long translated notice
 - Tab reaches Apply and Cancel, and Cancel (or Escape) closes the dialog after scrolling to the last change
 - Long options and backup names wrap and nothing runs under a button
 - The footer buttons and the add field stay usable

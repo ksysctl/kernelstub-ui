@@ -24,7 +24,8 @@ Notable changes to this project. The format follows
   something look disabled and do nothing, the footer says what is running, and a late or
   repeated result can no longer overwrite newer backups or messages
 - The review step scrolls its changes, warnings, result and plan inside the window, so Apply and
-  Cancel stay visible. Long options and backup names wrap instead of running under the buttons
+  Cancel stay visible at any text size, and so do the buttons of the delete confirmation. Long
+  options and backup names wrap instead of running under the buttons
 - Restoring a backup, and applying, now refuse new managed, malformed or repeated options and
   name the one at fault. Managed options that are already saved cannot be removed or dragged
 - Backups are made private to your user (folder `0700`, files `0600`); existing folders are not changed
