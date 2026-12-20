@@ -103,7 +103,7 @@ impl Application for App {
     }
 
     fn dialog(&self) -> Option<Element<'_, Message>> {
-        view::review(&self.state, self.height).or_else(|| view::delete(&self.state))
+        view::review(&self.state, self.height).or_else(|| view::delete(&self.state, self.height))
     }
 
     fn view(&self) -> Element<'_, Message> {
