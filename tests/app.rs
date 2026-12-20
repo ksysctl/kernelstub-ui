@@ -1,6 +1,6 @@
 //! Tests the window's behaviour without opening it. Nothing here runs kernelstub.
 
-use kernelstub_ui::app::{Message, Request, State};
+use kernelstub_ui::app::{Activity, Message, Request, State};
 use kernelstub_ui::apply::{Backup, Outcome, Saved};
 use kernelstub_ui::boot::BootOptions;
 use kernelstub_ui::edit::rows;
@@ -72,14 +72,14 @@ fn restoring_a_backup_asks_for_review_first() {
     assert_eq!(state.update(Message::Restore(list(&["old"]))), None);
     assert_eq!(state.wanted, ["quiet", "splash"]);
     assert_eq!(state.reviewed(), Some(&list(&["old"])[..]));
-    assert!(!state.applying);
+    assert!(!state.busy());
 }
 
 #[test]
 fn restoring_an_identical_backup_does_nothing() {
     let mut state = state();
     state.update(Message::Restore(list(&["quiet", "splash"])));
-    assert!(state.review.is_none());
+    assert!(state.reviewed().is_none());
     assert!(state.notice.is_some());
 }
 
@@ -88,7 +88,7 @@ fn an_identical_backup_keeps_pending_changes() {
     let mut state = state();
     add(&mut state, "nomodeset");
     state.update(Message::Restore(list(&["quiet", "splash"])));
-    assert!(state.review.is_none());
+    assert!(state.reviewed().is_none());
     assert!(state.notice.is_some());
     assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
 }
@@ -101,7 +101,7 @@ fn cancelling_a_restore_keeps_the_draft_and_typed_text() {
     state.update(Message::Restore(list(&["old"])));
     assert_eq!(state.reviewed(), Some(&list(&["old"])[..]));
     state.update(Message::Cancel);
-    assert!(state.review.is_none());
+    assert!(state.reviewed().is_none());
     assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
     assert_eq!(state.input, "deb");
 }
@@ -117,7 +117,7 @@ fn a_confirmed_restore_requests_exactly_the_reviewed_options() {
         wanted: list(&["old"]),
     };
     assert_eq!(state.update(Message::Apply), Some(request));
-    assert!(state.applying);
+    assert!(state.busy());
     assert_eq!(state.input, "deb");
     state.update(failed("Not authorized."));
     assert_eq!(state.wanted, ["old"], "kept for another try");
@@ -129,7 +129,7 @@ fn apply_without_a_review_does_nothing() {
     let mut state = state();
     add(&mut state, "nomodeset");
     assert_eq!(state.update(Message::Apply), None);
-    assert!(!state.applying);
+    assert!(!state.busy());
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn cancelling_keeps_the_changes() {
     state.update(Message::Review);
     assert_eq!(state.reviewed(), Some(&state.wanted[..]));
     state.update(Message::Cancel);
-    assert!(state.review.is_none());
+    assert!(state.reviewed().is_none());
     assert!(state.changed());
 }
 
@@ -153,7 +153,7 @@ fn only_apply_requests_a_change() {
         wanted: list(&["quiet", "splash", "nomodeset"]),
     };
     assert_eq!(state.update(Message::Apply), Some(request));
-    assert!(state.applying);
+    assert!(state.busy());
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn a_failed_change_can_be_tried_again() {
     state.update(Message::Review);
     state.update(Message::Apply);
     state.update(failed("Not authorized."));
-    assert!(!state.applying);
+    assert!(!state.busy());
     assert!(state.changed());
     assert_eq!(state.notice.as_deref(), Some("Not authorized."));
     assert!(!state.reload_offered);
@@ -237,12 +237,12 @@ fn deleting_backups_needs_confirmation() {
     let names = list(&["first", "second"]);
     assert_eq!(state.update(Message::Delete(names.clone())), None);
     state.update(Message::Cancel);
-    assert!(state.deleting.is_empty());
+    assert!(state.deleting().is_empty());
 
     state.update(Message::Delete(names.clone()));
     let request = state.update(Message::ConfirmDelete);
     assert_eq!(request, Some(Request::DeleteBackups(names)));
-    assert!(state.deleting.is_empty());
+    assert!(state.deleting().is_empty());
 }
 
 #[test]
@@ -253,15 +253,29 @@ fn deleting_backups_keeps_pending_changes() {
         name: "left".into(),
         options: Vec::new(),
     };
-    state.update(Message::Deleted(Some(vec![left.clone()]), Ok(())));
+    let delete = |state: &mut State, message| {
+        state.update(Message::Delete(list(&["first"])));
+        state.update(Message::ConfirmDelete);
+        state.update(message);
+    };
+    delete(
+        &mut state,
+        Message::Deleted(Some(vec![left.clone()]), Ok(())),
+    );
     assert_eq!(state.backups, [left]);
     assert!(state.changed());
 
-    state.update(Message::Deleted(None, Err("No permission.".into())));
+    delete(
+        &mut state,
+        Message::Deleted(None, Err("No permission.".into())),
+    );
     assert_eq!(state.notice.as_deref(), Some("No permission."));
     assert_eq!(state.backups.len(), 1);
 
-    state.update(Message::Deleted(Some(Vec::new()), Err("Half done.".into())));
+    delete(
+        &mut state,
+        Message::Deleted(Some(Vec::new()), Err("Half done.".into())),
+    );
     assert_eq!(state.notice.as_deref(), Some("Half done."));
     assert!(state.backups.is_empty());
 }
@@ -298,7 +312,7 @@ fn a_fix_is_not_applied_until_reviewed() {
     assert_eq!(state.update(Message::Fix(list(&["quiet"]))), None);
     assert_eq!(state.wanted, ["quiet"]);
     assert!(state.changed());
-    assert!(!state.applying);
+    assert!(!state.busy());
 }
 
 #[test]
@@ -350,7 +364,7 @@ fn restoring_a_bad_backup_shows_why_and_keeps_the_draft() {
         state.update(Message::Restore(list(&["splash", bad])));
         assert!(state.notice.is_some(), "{bad}");
         assert_eq!(state.wanted, ["quiet", "splash", "nomodeset"]);
-        assert!(state.review.is_none());
+        assert!(state.reviewed().is_none());
     }
 }
 
@@ -376,6 +390,209 @@ fn managed_saved_options_cannot_be_removed_or_dragged() {
     state.update(Message::Drag(1));
     state.update(Message::DragOver(0));
     assert_eq!(state.wanted, ["quiet", "root=old"]);
+}
+
+fn applying() -> State {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Review);
+    state.update(Message::Apply);
+    state
+}
+
+fn deleting() -> State {
+    let mut state = state();
+    state.update(Message::Delete(list(&["first"])));
+    state.update(Message::ConfirmDelete);
+    state
+}
+
+fn a_backup() -> Backup {
+    Backup {
+        name: "left".into(),
+        options: Vec::new(),
+    }
+}
+
+#[test]
+fn confirming_a_deletion_twice_requests_it_once() {
+    let mut state = state();
+    state.update(Message::Delete(list(&["first"])));
+    assert_eq!(state.deleting(), ["first"]);
+    let request = Request::DeleteBackups(list(&["first"]));
+    assert_eq!(state.update(Message::ConfirmDelete), Some(request));
+    assert_eq!(state.activity, Activity::Deleting);
+    assert!(state.busy());
+    assert_eq!(state.update(Message::ConfirmDelete), None);
+    assert_eq!(state.activity, Activity::Deleting);
+}
+
+#[test]
+fn confirming_without_asking_does_nothing() {
+    let mut state = state();
+    assert_eq!(state.update(Message::ConfirmDelete), None);
+    assert_eq!(state.activity, Activity::Idle);
+    state.update(Message::Delete(list(&["first"])));
+    state.update(Message::Cancel);
+    assert_eq!(state.update(Message::ConfirmDelete), None);
+    assert_eq!(state.activity, Activity::Idle);
+}
+
+#[test]
+fn applying_twice_requests_it_once() {
+    let mut state = applying();
+    assert_eq!(state.update(Message::Apply), None);
+    assert_eq!(state.update(Message::Review), None);
+    assert_eq!(state.activity, Activity::Applying);
+}
+
+#[test]
+fn nothing_can_be_applied_during_a_deletion() {
+    let mut state = deleting();
+    assert_eq!(state.update(Message::Apply), None);
+    assert_eq!(state.update(Message::Review), None);
+    assert_eq!(state.update(Message::Apply), None);
+    assert_eq!(state.activity, Activity::Deleting);
+}
+
+#[test]
+fn a_deletion_cannot_start_during_an_apply() {
+    let mut state = applying();
+    assert_eq!(state.update(Message::Delete(list(&["first"]))), None);
+    assert_eq!(state.update(Message::ConfirmDelete), None);
+    assert_eq!(state.activity, Activity::Applying);
+}
+
+#[test]
+fn nothing_changes_while_busy_except_details() {
+    let messages = || {
+        [
+            Message::Reload,
+            Message::Discard,
+            Message::Input("x".into()),
+            Message::Add,
+            Message::Remove(0),
+            Message::PutBack(0),
+            Message::Drag(0),
+            Message::Fix(list(&["a"])),
+            Message::Restore(list(&["old"])),
+            Message::Review,
+            Message::Cancel,
+        ]
+    };
+    for mut state in [applying(), deleting()] {
+        state.notice = Some("note".into());
+        state.update(Message::Input("typed".into()));
+        let activity = format!("{:?}", state.activity);
+        let (wanted, input) = (state.wanted.clone(), state.input.clone());
+        for message in messages() {
+            assert_eq!(state.update(message), None);
+            assert_eq!(state.wanted, wanted);
+            assert_eq!(state.input, input);
+            assert_eq!(state.dragging, None);
+            assert_eq!(state.notice.as_deref(), Some("note"));
+            assert_eq!(format!("{:?}", state.activity), activity);
+        }
+        state.update(Message::ShowDetails(true));
+        state.update(Message::ExpandDetails(true));
+        assert!(state.show_details && state.expand_details);
+        assert!(state.busy());
+    }
+}
+
+#[test]
+fn starting_an_operation_ends_a_drag() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Review);
+    state.dragging = Some(0);
+    state.update(Message::Apply);
+    assert_eq!(state.dragging, None);
+}
+
+#[test]
+fn stale_completions_are_ignored_completely() {
+    let ok = || Message::Applied(Outcome::stopped("The worker stopped.".into()));
+    let deleted = || Message::Deleted(Some(vec![a_backup()]), Err("Late.".into()));
+    // Nothing is running.
+    let mut idle = state();
+    idle.log = "old".into();
+    idle.update(ok());
+    idle.update(deleted());
+    assert_eq!(idle.activity, Activity::Idle);
+    assert_eq!((idle.notice.as_ref(), idle.log.as_str()), (None, "old"));
+    assert!(idle.backups.is_empty());
+    // The other kind is running.
+    let mut applying = applying();
+    applying.update(deleted());
+    assert_eq!(applying.activity, Activity::Applying);
+    assert!(applying.notice.is_none() && applying.backups.is_empty());
+    let mut deleting = deleting();
+    deleting.update(failed("Late."));
+    assert_eq!(deleting.activity, Activity::Deleting);
+    assert!(deleting.notice.is_none() && deleting.log.is_empty());
+    // A second completion after the first.
+    deleting.update(Message::Deleted(Some(Vec::new()), Ok(())));
+    deleting.update(deleted());
+    assert!(deleting.backups.is_empty() && deleting.notice.is_none());
+}
+
+#[test]
+fn a_failed_deletion_recovers() {
+    let mut state = deleting();
+    state.update(Message::Deleted(None, Err("No permission.".into())));
+    assert!(!state.busy());
+    assert_eq!(state.notice.as_deref(), Some("No permission."));
+    assert!(state.deleting().is_empty());
+    state.update(Message::Delete(list(&["first"])));
+    assert!(state.update(Message::ConfirmDelete).is_some());
+}
+
+#[test]
+fn a_finished_deletion_recovers() {
+    let mut state = deleting();
+    state.update(Message::Deleted(Some(vec![a_backup()]), Ok(())));
+    assert_eq!(state.activity, Activity::Idle);
+    assert_eq!(state.backups, [a_backup()]);
+    add(&mut state, "nomodeset");
+    assert!(state.changed());
+}
+
+#[test]
+fn a_finished_apply_recovers() {
+    let mut state = applying();
+    state.update(failed("Not authorized."));
+    assert_eq!(state.activity, Activity::Idle);
+    state.update(Message::Remove(0));
+    assert_eq!(state.wanted, ["splash", "nomodeset"]);
+    state.update(Message::Review);
+    assert!(state.update(Message::Apply).is_some());
+}
+
+#[test]
+fn a_stopped_worker_recovers() {
+    let mut state = applying();
+    state.update(Message::Applied(Outcome::stopped(
+        "The worker stopped.".into(),
+    )));
+    assert!(!state.busy());
+    assert!(state.changed());
+    let mut state = deleting();
+    state.update(Message::Deleted(None, Err("The worker stopped.".into())));
+    assert!(!state.busy());
+}
+
+#[test]
+fn escape_closes_only_open_dialogs() {
+    let mut state = state();
+    assert!(!state.dialog_open());
+    state.update(Message::Delete(list(&["first"])));
+    assert!(state.dialog_open());
+    state.update(Message::Cancel);
+    state.update(Message::Review);
+    assert!(state.dialog_open());
+    state.update(Message::Apply);
+    assert!(!state.dialog_open());
 }
 
 #[test]

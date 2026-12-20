@@ -10,10 +10,12 @@ use std::borrow::Cow;
 
 /// The options in order, including removed ones, and a field to add more.
 pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Message> {
+    let busy = state.busy();
     let mut section = settings::section().title("Your options");
     for r in rows(&state.saved(), &state.wanted, &state.removed) {
         let Some(position) = r.wanted else {
-            let undo = ("Undo", Message::PutBack(r.saved.unwrap_or_default()));
+            let undo = Message::PutBack(r.saved.unwrap_or_default());
+            let undo = ("Undo", (!busy).then_some(undo));
             section = section.add(row(r.option, "Will be removed", Some(undo)));
             continue;
         };
@@ -28,21 +30,33 @@ pub fn editable<'a>(state: &'a State, boot: &'a BootOptions) -> Element<'a, Mess
             Some(_) => ("After restart", "Remove"),
             None => ("Will be added", "Undo"),
         };
-        let remove = (label, Message::Remove(position));
+        let remove = (label, (!busy).then_some(Message::Remove(position)));
         let row = row(r.option, status, Some(remove));
-        section = section.add(draggable(row, position, state.dragging.is_some()));
+        section = section.add(draggable(row, position, state.dragging.is_some(), busy));
     }
-    section.add(add_field(&state.input)).into()
+    section.add(add_field(&state.input, busy)).into()
 }
 
 /// Adds a handle to drag the row with. Other rows make room as it passes over them.
-fn draggable(row: Element<'_, Message>, position: usize, dragging: bool) -> Element<'_, Message> {
+fn draggable(
+    row: Element<'_, Message>,
+    position: usize,
+    dragging: bool,
+    busy: bool,
+) -> Element<'_, Message> {
     // Not every icon theme has a drag handle.
     let dots =
         icon::from_svg_bytes(include_bytes!("../../../images/drag-handle.svg")).symbolic(true);
-    let handle = widget::mouse_area(widget::container(icon::icon(dots).size(16)).padding(8))
-        .interaction(Interaction::Grab)
-        .on_press(Message::Drag(position));
+    let handle = widget::container(icon::icon(dots).size(16)).padding(8);
+    // While busy the handle is only an image: no press and no grab cursor.
+    let handle: Element<'_, Message> = if busy {
+        handle.into()
+    } else {
+        widget::mouse_area(handle)
+            .interaction(Interaction::Grab)
+            .on_press(Message::Drag(position))
+            .into()
+    };
     let row = widget::row::with_capacity(2)
         .push(handle)
         .push(row)
@@ -63,15 +77,17 @@ fn drop_target(row: Element<'_, Message>, position: usize, dragging: bool) -> El
     }
 }
 
-fn add_field(input: &str) -> Element<'_, Message> {
-    let can_add = !input.trim().is_empty();
+fn add_field(input: &str, busy: bool) -> Element<'_, Message> {
+    let can_add = !busy && !input.trim().is_empty();
+    let field = widget::text_input("Add an option, such as nomodeset", input).width(Length::Fill);
+    // Without handlers the input is disabled.
+    let field = if busy {
+        field
+    } else {
+        field.on_input(Message::Input).on_submit(|_| Message::Add)
+    };
     widget::row::with_capacity(2)
-        .push(
-            widget::text_input("Add an option, such as nomodeset", input)
-                .on_input(Message::Input)
-                .on_submit(|_| Message::Add)
-                .width(Length::Fill),
-        )
+        .push(field)
         .push(button::standard("Add").on_press_maybe(can_add.then_some(Message::Add)))
         .spacing(8)
         .align_y(Alignment::Center)
@@ -82,13 +98,13 @@ fn add_field(input: &str) -> Element<'_, Message> {
 pub fn row<'a>(
     option: impl Into<Cow<'a, str>>,
     status: &'a str,
-    action: Option<(&'a str, Message)>,
+    action: Option<(&'a str, Option<Message>)>,
 ) -> Element<'a, Message> {
     let option = option.into();
     let description = describe(&option).unwrap_or("No description available");
     let control = widget::row::with_capacity(2)
         .push(text::caption(status))
-        .push_maybe(action.map(|(label, message)| button::standard(label).on_press(message)))
+        .push_maybe(action.map(|(label, message)| button::standard(label).on_press_maybe(message)))
         .spacing(12)
         .align_y(Alignment::Center);
     settings::item::builder(option)

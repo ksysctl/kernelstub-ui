@@ -27,7 +27,7 @@ pub fn all<'a>(state: &'a State, boot: &'a BootOptions) -> Vec<Element<'a, Messa
         }
     }
     if !state.backups.is_empty() {
-        sections.push(backups::list(&state.backups));
+        sections.push(backups::list(&state.backups, state.busy()));
     }
     sections
 }

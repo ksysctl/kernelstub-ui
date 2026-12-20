@@ -50,7 +50,7 @@ impl Application for App {
 
     /// Escape closes the open dialog like Cancel.
     fn on_escape(&mut self) -> Task<Message> {
-        if self.state.review.is_some() || !self.state.deleting.is_empty() {
+        if self.state.dialog_open() {
             self.state.update(Message::Cancel);
         }
         Task::none()
