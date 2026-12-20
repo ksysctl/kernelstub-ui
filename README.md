@@ -4,7 +4,7 @@ A friendly COSMIC app to view and change kernel boot options on Pop!_OS.
 It is a front end for [kernelstub](https://github.com/pop-os/kernelstub), the
 command-line tool Pop!_OS uses to manage them.
 
-Latest version: **0.1.0** ([changelog](CHANGELOG.md))
+Latest version: **0.2.0** ([changelog](CHANGELOG.md))
 
 > **Early version.** Wrong boot options can stop a computer from starting.
 > Read [If the computer does not start](#if-the-computer-does-not-start) first.
