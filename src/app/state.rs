@@ -1,5 +1,5 @@
 use super::{Activity, Message, Review};
-use crate::apply::{Backup, Kernelstub, Outcome, Saved};
+use crate::apply::{Backups, Outcome, Saved};
 use crate::boot::{BootOptions, is_system, split};
 use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
 
@@ -7,7 +7,9 @@ use crate::edit::{Conflict, check_list, check_new, conflicts, put_back, rows};
 #[derive(Debug)]
 pub struct State {
     pub boot: Result<BootOptions, String>,
-    pub backups: Vec<Backup>,
+    pub backups: Backups,
+    /// Whether the options were read at least once.
+    pub loaded: bool,
     /// The saved options with the user's pending changes.
     pub wanted: Vec<String>,
     /// Saved positions the user removed. Only a hint for which of equal options it was.
@@ -36,13 +38,18 @@ pub enum Request {
         wanted: Vec<String>,
     },
     DeleteBackups(Vec<String>),
+    /// Reads the options and the backups.
+    Load,
+    /// Checks that the older backups can be read.
+    CheckBackups(Vec<String>),
 }
 
 impl State {
-    pub fn new(boot: Result<BootOptions, String>, backups: Vec<Backup>) -> Self {
+    pub fn new(boot: Result<BootOptions, String>, backups: Backups) -> Self {
         let mut state = Self {
             boot,
             backups,
+            loaded: true,
             wanted: Vec::new(),
             removed: Vec::new(),
             conflicts: Vec::new(),
@@ -60,14 +67,13 @@ impl State {
         state
     }
 
-    /// Reads the current options and backups from the system.
-    pub fn load() -> Self {
-        Self::new(
-            BootOptions::load().map_err(|e| e.to_string()),
-            Kernelstub::system()
-                .map(|k| k.backups())
-                .unwrap_or_default(),
-        )
+    /// Nothing is read yet: the window shows that it is loading until `Message::Loaded`.
+    pub fn loading() -> Self {
+        Self {
+            loaded: false,
+            activity: Activity::Loading,
+            ..Self::new(Ok(BootOptions::default()), Backups::default())
+        }
     }
 
     pub fn saved(&self) -> Vec<String> {
@@ -90,9 +96,12 @@ impl State {
         }
     }
 
-    /// Whether kernelstub is running. Nothing may change meanwhile.
+    /// Whether work is running in the background. Nothing may change meanwhile.
     pub fn busy(&self) -> bool {
-        matches!(self.activity, Activity::Applying | Activity::Deleting)
+        matches!(
+            self.activity,
+            Activity::Applying | Activity::Deleting | Activity::Loading | Activity::CheckingBackups
+        )
     }
 
     /// Whether a confirmation is open.
@@ -119,6 +128,8 @@ impl State {
                     | Message::ExpandDetails(_)
                     | Message::Applied(_)
                     | Message::Deleted(..)
+                    | Message::Loaded(..)
+                    | Message::Checked(..)
             )
         {
             return None;
@@ -127,6 +138,8 @@ impl State {
         let stale = match message {
             Message::Applied(_) => self.activity != Activity::Applying,
             Message::Deleted(..) => self.activity != Activity::Deleting,
+            Message::Loaded(..) => self.activity != Activity::Loading,
+            Message::Checked(..) => self.activity != Activity::CheckingBackups,
             _ => false,
         };
         if stale {
@@ -151,13 +164,14 @@ impl State {
                 | Message::ExpandDetails(_)
                 | Message::Drag(_)
                 | Message::DragOver(_)
+                | Message::Loaded(..)
         ) {
             self.notice = None;
         }
         // Anything else ends a drag, as it may change the positions.
         let dragging = self.dragging.take();
         match message {
-            Message::Reload | Message::Discard => self.reload(),
+            Message::Reload | Message::Discard => return Some(self.start_loading()),
             Message::Input(input) => self.input = input,
             Message::Add => self.add_input(),
             Message::Remove(position) if self.is_managed(position) => {}
@@ -206,7 +220,7 @@ impl State {
                 }
                 other => self.activity = other,
             },
-            Message::Applied(outcome) => self.finish(outcome),
+            Message::Applied(outcome) => return self.finish(outcome),
             Message::Delete(names) => self.activity = Activity::ConfirmingDelete(names),
             Message::ConfirmDelete => {
                 match std::mem::replace(&mut self.activity, Activity::Deleting) {
@@ -225,6 +239,34 @@ impl State {
                     self.notice = Some(reason);
                 }
             }
+            Message::DeleteOlder if !self.backups.older.is_empty() => {
+                self.activity = Activity::CheckingBackups;
+                return Some(Request::CheckBackups(self.backups.older.clone()));
+            }
+            Message::DeleteOlder => {}
+            Message::Checked(Err(reason)) => {
+                self.activity = Activity::Idle;
+                self.notice = Some(reason);
+            }
+            Message::Checked(Ok((valid, skipped))) => {
+                self.backups.older.retain(|name| !skipped.contains(name));
+                self.backups.skipped.extend(skipped);
+                if valid.is_empty() {
+                    self.activity = Activity::Idle;
+                    self.notice = Some(
+                        "None of the older backups can be read, so none can be deleted.".into(),
+                    );
+                } else {
+                    self.activity = Activity::ConfirmingDelete(valid);
+                }
+            }
+            Message::Loaded(boot, backups) => {
+                self.boot = boot;
+                self.backups = backups;
+                self.loaded = true;
+                self.replace(self.saved());
+                self.activity = Activity::Idle;
+            }
         }
         if self.dragging.is_none() {
             self.conflicts = conflicts(&self.wanted);
@@ -232,21 +274,15 @@ impl State {
         None
     }
 
-    /// Keeps what is being typed and how details are shown, and the log of a failed change.
-    fn reload(&mut self) {
-        let input = std::mem::take(&mut self.input);
-        let log = if self.reload_offered {
-            std::mem::take(&mut self.log)
-        } else {
-            String::new()
-        };
-        *self = Self {
-            input,
-            log,
-            show_details: self.show_details,
-            expand_details: self.expand_details,
-            ..Self::load()
-        };
+    /// Starts reading again. What is typed, how details are shown and the log of a
+    /// failed change are kept. The window stays as it is, but disabled, until it is done.
+    fn start_loading(&mut self) -> Request {
+        if !self.reload_offered {
+            self.log.clear();
+        }
+        self.reload_offered = false;
+        self.activity = Activity::Loading;
+        Request::Load
     }
 
     /// Whether the option at this position is a managed one that is already saved.
@@ -285,20 +321,22 @@ impl State {
         }
     }
 
-    fn finish(&mut self, outcome: Outcome) {
+    fn finish(&mut self, outcome: Outcome) -> Option<Request> {
         self.activity = Activity::Idle;
-        self.notice = Some(match outcome.result {
+        let request = match outcome.result {
             Ok(()) => {
-                self.reload();
-                "Saved. Restart to use the new options.".into()
+                self.notice = Some("Saved. Restart to use the new options.".into());
+                Some(self.start_loading())
             }
             // Pending changes are kept, so they can be tried again.
             Err(reason) => {
+                self.notice = Some(reason);
                 // Unless the saved options are not the old ones, then they are out of date.
                 self.reload_offered = outcome.saved != Saved::Unchanged;
-                reason
+                None
             }
-        });
+        };
         self.log = outcome.log;
+        request
     }
 }

@@ -1,4 +1,4 @@
-use super::{Backup, backup, command};
+use super::{Backups, backup, command};
 use crate::boot::{CONFIG_PATH, saved_options};
 use crate::edit::check_list;
 use std::path::PathBuf;
@@ -143,13 +143,18 @@ impl Kernelstub {
         Err(format!("{reason} {observed}"))
     }
 
-    /// Available backups, newest first. Unreadable ones are left out.
-    pub fn backups(&self) -> Vec<Backup> {
+    /// Available backups, newest first. Only the newest are read.
+    pub fn backups(&self) -> Backups {
         backup::list(&self.backups)
     }
 
+    /// Splits the named backups into readable ones and skipped ones.
+    pub fn check_backups(&self, names: &[String]) -> (Vec<String>, Vec<String>) {
+        backup::check_with(&self.backups, names, backup::read_backup)
+    }
+
     /// Deletes the named backups. Returns the ones that are left, and what went wrong.
-    pub fn delete_backups(&self, names: &[String]) -> (Vec<Backup>, Result<(), String>) {
+    pub fn delete_backups(&self, names: &[String]) -> (Backups, Result<(), String>) {
         let result = backup::delete(&self.backups, names);
         (self.backups(), result)
     }

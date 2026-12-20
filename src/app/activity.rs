@@ -16,4 +16,8 @@ pub enum Activity {
     ConfirmingDelete(Vec<String>),
     Applying,
     Deleting,
+    /// Reading the options and backups.
+    Loading,
+    /// Reading older backups before asking to delete them.
+    CheckingBackups,
 }

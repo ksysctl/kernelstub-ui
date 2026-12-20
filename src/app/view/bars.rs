@@ -19,6 +19,8 @@ pub fn footer(state: &State) -> Option<Element<'_, Message>> {
     let status = match state.activity {
         Activity::Applying => "Applying changes…",
         Activity::Deleting => "Deleting backups…",
+        Activity::Loading => "Loading…",
+        Activity::CheckingBackups => "Checking backups…",
         _ => "Changes not applied yet",
     };
     let press = |message| (!state.busy()).then_some(message);

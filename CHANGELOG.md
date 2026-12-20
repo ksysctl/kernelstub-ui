@@ -11,9 +11,15 @@ Notable changes to this project. The format follows
 - Drag options to change their order
 - Suggestions when options work against each other, with a button to fix most of them
 - The review step says when the order changes
+- A "Loading…" status: options and backups are read in the background at startup, on reload,
+  discard and after a change, and what you typed and the saved notice are kept
+- Backups that cannot be read are skipped and counted, and a backups folder that cannot be
+  listed is reported apart from the options; "Delete older" checks the older backups first and
+  confirms the exact readable ones
 
 ### Fixed
 
+- Only the newest five backups are read when listing, so many backups no longer slow the start
 - While applying or deleting backups the window does one thing at a time: controls that change
   something look disabled and do nothing, the footer says what is running, and a late or
   repeated result can no longer overwrite newer backups or messages

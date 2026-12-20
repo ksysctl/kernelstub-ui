@@ -37,7 +37,11 @@ pub fn page(state: &State) -> Element<'_, Message> {
     if !state.log.is_empty() {
         sections.push(details::log(state));
     }
+    if let Some(problem) = &state.backups.problem {
+        sections.push(text::body(format!("Backups: {problem}")).into());
+    }
     match &state.boot {
+        _ if !state.loaded => sections.push(text::body("Loading…").into()),
         Ok(boot) => sections.extend(sections::all(state, boot)),
         Err(error) => sections.push(text::body(error.as_str()).into()),
     }

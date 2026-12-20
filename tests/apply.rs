@@ -1,6 +1,8 @@
 //! These run a shell script in place of kernelstub, inside a temporary folder.
 
-use kernelstub_ui::apply::{Kernelstub, Outcome, Saved};
+use kernelstub_ui::apply::{
+    Kernelstub, Outcome, SHOWN, Saved, check_with, list_entries, list_with,
+};
 use kernelstub_ui::boot::saved_options;
 use std::fs;
 use tempfile::TempDir;
@@ -52,7 +54,7 @@ fn saves_in_order_and_backs_up() {
     test.apply(&["splash", "nomodeset", "a=1"]).unwrap();
     assert_eq!(test.saved(), ["splash", "nomodeset", "a=1"]);
 
-    let backups = test.stub.backups();
+    let backups = test.stub.backups().newest;
     assert_eq!(backups.len(), 1);
     assert_eq!(backups[0].options, ["quiet", "splash"]);
 }
@@ -220,7 +222,13 @@ fn lists_backups_newest_first_and_skips_broken_ones() {
     ] {
         fs::write(backups.join(name), content).unwrap();
     }
-    let names: Vec<_> = test.stub.backups().into_iter().map(|b| b.name).collect();
+    let names: Vec<_> = test
+        .stub
+        .backups()
+        .newest
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
     assert_eq!(names, ["2026-02-01", "2026-01-01"]);
 }
 
@@ -277,8 +285,8 @@ fn deletes_only_the_named_backups() {
     }
     let (left, result) = test.stub.delete_backups(&list(&["a", "c", "already gone"]));
     result.unwrap();
-    assert_eq!(left.len(), 1);
-    assert_eq!(left[0].name, "b");
+    assert_eq!(left.newest.len(), 1);
+    assert_eq!(left.newest[0].name, "b");
     assert_eq!(test.saved(), ["quiet", "splash"]);
 }
 
@@ -302,7 +310,7 @@ fn rejects_the_whole_batch_if_one_name_is_not_plain() {
         let (left, result) = test.stub.delete_backups(&list(&["a", bad]));
         let error = result.unwrap_err();
         assert!(error.contains("nothing was deleted"), "{bad:?}: {error}");
-        assert_eq!(left.len(), 1, "{bad:?}");
+        assert_eq!(left.newest.len(), 1, "{bad:?}");
     }
     assert!(test.folder.path().join("outside.json").exists());
     assert!(backups.join("a.json").exists());
@@ -338,7 +346,13 @@ fn listing_skips_links_and_folders() {
         r#"{"default": {"kernel_options": []}}"#,
     )
     .unwrap();
-    let names: Vec<_> = test.stub.backups().into_iter().map(|b| b.name).collect();
+    let names: Vec<_> = test
+        .stub
+        .backups()
+        .newest
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
     assert_eq!(names, ["ok"]);
 
     // Deleting a link removes the link, not what it points to.
@@ -408,4 +422,151 @@ fn applies_a_valid_list() {
     let test = Fixture::new(SAVE);
     test.apply(&["splash", "nomodeset"]).unwrap();
     assert_eq!(test.saved(), ["splash", "nomodeset"]);
+}
+
+fn valid(i: usize) -> String {
+    format!(r#"{{"default": {{"kernel_options": ["opt{i}"]}}}}"#)
+}
+
+#[test]
+fn a_missing_folder_is_empty_without_a_problem() {
+    let test = Fixture::new(SAVE);
+    let backups = test.stub.backups();
+    assert!(backups.is_empty());
+    assert_eq!(backups.problem, None);
+}
+
+#[test]
+fn an_unreadable_folder_is_reported() {
+    let test = Fixture::new(SAVE);
+    // A file where the folder should be cannot be listed.
+    let path = test.folder.path().join("file");
+    fs::write(&path, "x").unwrap();
+    let backups = list_with(&path, |_| unreachable!());
+    assert!(backups.problem.unwrap().contains("Could not read"));
+    assert!(backups.newest.is_empty());
+}
+
+#[test]
+fn only_five_of_a_thousand_backups_are_read_at_first() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    for i in 0..1000 {
+        fs::write(folder.join(format!("{i:04}.json")), valid(i)).unwrap();
+    }
+    let mut reads = 0;
+    let backups = list_with(&folder, |path| {
+        reads += 1;
+        fs::read_to_string(path)
+    });
+    assert_eq!(reads, SHOWN);
+    assert_eq!(backups.newest.len(), SHOWN);
+    assert_eq!(backups.newest[0].name, "0999");
+    assert_eq!(backups.older.len(), 995);
+    assert_eq!(backups.older[0], "0994");
+    assert!(backups.skipped.is_empty());
+}
+
+#[test]
+fn broken_newer_backups_are_skipped_and_reading_goes_on() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    for i in 0..8 {
+        let content = if i >= 6 { "broken".into() } else { valid(i) };
+        fs::write(folder.join(format!("{i}.json")), content).unwrap();
+    }
+    let backups = test.stub.backups();
+    assert_eq!(backups.skipped, ["7", "6"]);
+    let names: Vec<_> = backups.newest.iter().map(|b| &b.name[..]).collect();
+    assert_eq!(names, ["5", "4", "3", "2", "1"]);
+    assert_eq!(backups.older, ["0"]);
+}
+
+#[test]
+fn permission_errors_are_skipped_not_hidden() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    for name in ["a", "b", "c"] {
+        fs::write(folder.join(format!("{name}.json")), valid(1)).unwrap();
+    }
+    let deny = |path: &std::path::Path| {
+        if path.ends_with("b.json") {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        } else {
+            fs::read_to_string(path)
+        }
+    };
+    let backups = list_with(&folder, deny);
+    assert_eq!(backups.skipped, ["b"]);
+    assert_eq!(backups.newest.len(), 2);
+
+    let names = list(&["a", "b", "c", "../x"]);
+    let (ok, skipped) = check_with(&folder, &names, deny);
+    assert_eq!(ok, ["a", "c"]);
+    assert_eq!(skipped, ["b", "../x"]);
+}
+
+#[test]
+fn deleting_returns_the_lazy_listing() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    for i in 0..8 {
+        fs::write(folder.join(format!("{i}.json")), valid(i)).unwrap();
+    }
+    let (left, result) = test.stub.delete_backups(&list(&["0", "1", "2"]));
+    result.unwrap();
+    assert_eq!(left.newest.len(), SHOWN);
+    assert!(left.older.is_empty());
+}
+
+/// Runs the check in a thread so a backup that blocks it fails the test instead of hanging.
+fn checked(test: &Fixture, names: &[&str]) -> (Vec<String>, Vec<String>) {
+    let stub = test.stub.clone();
+    let names = list(names);
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(stub.check_backups(&names)));
+    receive
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the check blocked")
+}
+
+#[test]
+fn backups_replaced_after_listing_are_skipped_by_the_check() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    let real = test.folder.path().join("real.json");
+    fs::write(&real, valid(1)).unwrap();
+    for name in ["link", "fifo", "ok"] {
+        fs::write(folder.join(format!("{name}.json")), valid(1)).unwrap();
+    }
+    fs::write(folder.join("dir.json"), valid(1)).unwrap();
+    // Listed as plain files, then replaced.
+    for name in ["link", "fifo", "dir"] {
+        fs::remove_file(folder.join(format!("{name}.json"))).unwrap();
+    }
+    std::os::unix::fs::symlink(&real, folder.join("link.json")).unwrap();
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(folder.join("fifo.json"))
+        .status()
+        .unwrap();
+    assert!(fifo.success());
+    fs::create_dir(folder.join("dir.json")).unwrap();
+
+    let (ok, skipped) = checked(&test, &["dir", "fifo", "link", "ok"]);
+    assert_eq!(ok, ["ok"]);
+    assert_eq!(skipped, ["dir", "fifo", "link"]);
+}
+
+#[test]
+fn a_listing_keeps_what_it_found_when_the_folder_fails_midway() {
+    let test = Fixture::new(SAVE);
+    let folder = backup_folder(&test);
+    fs::write(folder.join("a.json"), valid(1)).unwrap();
+    let entries = fs::read_dir(&folder)
+        .unwrap()
+        .chain([Err(std::io::Error::other("boom"))]);
+    let backups = list_entries(&folder, entries, |path| fs::read_to_string(path));
+    assert_eq!(backups.newest.len(), 1);
+    assert!(backups.problem.as_deref().unwrap().contains("boom"));
+    assert!(!backups.is_empty());
 }

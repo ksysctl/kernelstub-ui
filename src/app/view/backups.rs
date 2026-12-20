@@ -1,24 +1,34 @@
 use crate::app::{Message, State};
-use crate::apply::Backup;
+use crate::apply::{Backup, Backups, SHOWN};
 use cosmic::Element;
+use cosmic::iced::Length;
 use cosmic::widget::{self, button, settings, text};
 
-const SHOWN: usize = 5;
-
 /// The newest backups, and a way to delete the rest.
-pub fn list(backups: &[Backup], busy: bool) -> Element<'_, Message> {
-    let (newest, older) = backups.split_at(backups.len().min(SHOWN));
+pub fn list(backups: &Backups, busy: bool) -> Element<'_, Message> {
     let mut section = settings::section()
         .title("Backups")
-        .extend(newest.iter().map(|b| row(b, busy)));
-    if !older.is_empty() {
-        let names = older.iter().map(|b| b.name.clone()).collect();
+        .extend(backups.newest.iter().map(|b| row(b, busy)));
+    if !backups.older.is_empty() {
         let delete = button::standard("Delete older")
-            .on_press_maybe((!busy).then_some(Message::Delete(names)));
-        let title = format!("Older backups: {}", older.len());
+            .on_press_maybe((!busy).then_some(Message::DeleteOlder));
+        let title = format!("Older backups: {}", backups.older.len());
         section = section.add(settings::item(title, delete));
     }
+    if !backups.skipped.is_empty() {
+        section = section.add(text::caption(skipped(&backups.skipped)));
+    }
     section.into()
+}
+
+/// A quiet note about files that are not usable backups. The names are listed if there are few.
+fn skipped(names: &[String]) -> String {
+    let count = names.len();
+    let mut note = format!("Not listed because they are unreadable or malformed: {count}");
+    if count <= SHOWN {
+        note = format!("{note} ({})", names.join(", "));
+    }
+    note
 }
 
 fn row(backup: &Backup, busy: bool) -> Element<'_, Message> {
@@ -48,6 +58,15 @@ pub fn delete(state: &State) -> Option<Element<'_, Message>> {
         .secondary_action(button::standard("Cancel").on_press(Message::Cancel));
     Some(match state.deleting() {
         [name] => dialog.control(text::body(name.as_str())).into(),
-        _ => dialog.into(),
+        names => {
+            let rows: Vec<Element<'_, Message>> = names
+                .iter()
+                .map(|n| text::body(n.as_str()).into())
+                .collect();
+            let list = widget::column::with_children(rows);
+            dialog
+                .control(widget::scrollable(list).height(Length::Fixed(160.)))
+                .into()
+        }
     })
 }
