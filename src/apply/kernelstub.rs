@@ -10,12 +10,37 @@ pub struct Kernelstub {
     command: Vec<String>,
 }
 
+/// What the configuration says after a change was tried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Saved {
+    /// The same options as before. This is also the case when the request equals them.
+    Unchanged,
+    /// The requested options.
+    Requested,
+    /// Neither the old nor the requested options.
+    Different,
+    /// The configuration could not be read or understood.
+    Unknown,
+}
+
 /// How a change went.
 #[derive(Clone, Debug)]
 pub struct Outcome {
     pub result: Result<(), String>,
-    /// What kernelstub printed.
+    /// What kernelstub printed, then its exit status if it was not 0.
     pub log: String,
+    pub saved: Saved,
+}
+
+impl Outcome {
+    /// A change that stopped before anything could happen.
+    pub fn stopped(reason: String) -> Self {
+        Self {
+            result: Err(reason),
+            log: String::new(),
+            saved: Saved::Unchanged,
+        }
+    }
 }
 
 impl Kernelstub {
@@ -38,7 +63,7 @@ impl Kernelstub {
         Ok(Self::new(
             CONFIG_PATH.into(),
             state.join("kernelstub-ui/backups"),
-            vec!["pkexec".into(), "/usr/bin/kernelstub".into()],
+            vec!["/usr/bin/pkexec".into(), "/usr/bin/kernelstub".into()],
         ))
     }
 
@@ -62,32 +87,58 @@ impl Kernelstub {
 
     /// Replaces the `expected` saved options with `wanted`.
     pub fn apply(&self, expected: &[String], wanted: &[String]) -> Outcome {
-        let mut log = String::new();
-        let result = self.try_apply(expected, wanted, &mut log);
-        Outcome { result, log }
+        let mut outcome = Outcome::stopped(String::new());
+        outcome.result = self.try_apply(expected, wanted, &mut outcome);
+        outcome
     }
 
     fn try_apply(
         &self,
         expected: &[String],
         wanted: &[String],
-        log: &mut String,
+        outcome: &mut Outcome,
     ) -> Result<(), String> {
-        let config = self.read_config()?;
-        if saved_options(&config).map_err(|e| e.to_string())? != expected {
+        let config = self.read_config().map_err(|e| {
+            outcome.saved = Saved::Unknown;
+            format!("{e}. {}", describe(Saved::Unknown))
+        })?;
+        let saved = saved_options(&config).map_err(|e| {
+            outcome.saved = Saved::Unknown;
+            format!("{e}. {}", describe(Saved::Unknown))
+        })?;
+        if saved != expected {
+            outcome.saved = Saved::Different;
             return Err("The saved options changed in the meantime. Reload and try again.".into());
         }
         backup::save(&self.backups, &config)?;
 
-        command::run(&self.full_command(expected, wanted), log)?;
+        let finished = command::run(&self.full_command(expected, wanted), &mut outcome.log)?;
 
         // kernelstub also exits with 0 for some failures, so look at the result.
-        let now = saved_options(&self.read_config()?).map_err(|e| e.to_string())?;
-        if now == wanted {
-            Ok(())
-        } else {
-            Err("kernelstub did not save the options as requested. Reload to see them.".into())
-        }
+        let now = self
+            .read_config()
+            .and_then(|c| saved_options(&c).map_err(|e| e.to_string()));
+        outcome.saved = match &now {
+            Err(_) => Saved::Unknown,
+            Ok(now) if now == expected => Saved::Unchanged,
+            Ok(now) if now == wanted => Saved::Requested,
+            Ok(_) => Saved::Different,
+        };
+        let observed = describe(outcome.saved);
+        let reason = match finished.code {
+            Some(0) if matches!(&now, Ok(now) if now == wanted) => return Ok(()),
+            Some(0) => "kernelstub did not save the options as requested.".to_owned(),
+            // pkexec uses these itself, but a program it ran may too.
+            Some(126 | 127) => {
+                "Authorization may have been refused, or the command could not run.".to_owned()
+            }
+            Some(code) => match finished.reason {
+                Some(reason) => format!("kernelstub failed: {}.", reason.trim_end_matches('.')),
+                None => format!("kernelstub failed with exit status {code}."),
+            },
+            None => "kernelstub was stopped before it finished.".to_owned(),
+        };
+        Err(format!("{reason} {observed}"))
     }
 
     /// Available backups, newest first. Unreadable ones are left out.
@@ -110,5 +161,19 @@ impl Kernelstub {
     fn read_config(&self) -> Result<String, String> {
         fs::read_to_string(&self.config)
             .map_err(|e| format!("Could not read {}: {e}", self.config.display()))
+    }
+}
+
+/// What can be said about the saved options, and nothing more.
+fn describe(saved: Saved) -> &'static str {
+    match saved {
+        Saved::Unchanged => "The saved options did not change.",
+        Saved::Requested => {
+            "The new options were saved, but kernelstub reported a problem, so the boot entries may not match."
+        }
+        Saved::Different => {
+            "The saved options are now different from both the old and the requested ones."
+        }
+        Saved::Unknown => "The saved options could not be checked.",
     }
 }

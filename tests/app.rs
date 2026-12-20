@@ -1,7 +1,7 @@
 //! Tests the window's behaviour without opening it. Nothing here runs kernelstub.
 
 use kernelstub_ui::app::{Message, Request, State};
-use kernelstub_ui::apply::{Backup, Outcome};
+use kernelstub_ui::apply::{Backup, Outcome, Saved};
 use kernelstub_ui::boot::BootOptions;
 use kernelstub_ui::edit::rows;
 
@@ -21,11 +21,16 @@ fn list(options: &[&str]) -> Vec<String> {
     options.iter().map(|o| (*o).to_owned()).collect()
 }
 
-fn failed(reason: &str) -> Message {
+fn failed_with(reason: &str, saved: Saved) -> Message {
     Message::Applied(Outcome {
         result: Err(reason.into()),
         log: "step".into(),
+        saved,
     })
+}
+
+fn failed(reason: &str) -> Message {
+    failed_with(reason, Saved::Unchanged)
 }
 
 #[test]
@@ -120,6 +125,39 @@ fn a_failed_change_can_be_tried_again() {
     assert!(!state.applying);
     assert!(state.changed());
     assert_eq!(state.notice.as_deref(), Some("Not authorized."));
+    assert!(!state.reload_offered);
+}
+
+#[test]
+fn a_failure_that_may_have_changed_the_options_offers_a_reload() {
+    for saved in [Saved::Requested, Saved::Different, Saved::Unknown] {
+        let mut state = state();
+        add(&mut state, "nomodeset");
+        state.update(Message::Apply);
+        state.update(failed_with("Failed.", saved));
+        assert!(state.reload_offered, "{saved:?}");
+        assert!(state.changed(), "pending changes are kept");
+
+        // Reloading keeps the log and ends the offer.
+        state.update(Message::Reload);
+        assert!(!state.reload_offered);
+        assert_eq!(state.log, "step");
+
+        // A later reload does not keep it.
+        state.update(Message::Reload);
+        assert!(state.log.is_empty());
+    }
+}
+
+#[test]
+fn applying_again_ends_the_offer_to_reload() {
+    let mut state = state();
+    add(&mut state, "nomodeset");
+    state.update(Message::Apply);
+    state.update(failed_with("Failed.", Saved::Different));
+    state.update(Message::Review);
+    state.update(Message::Apply);
+    assert!(!state.reload_offered);
 }
 
 #[test]

@@ -15,14 +15,21 @@ pub use review::review;
 use super::{Message, State};
 use crate::VERSION;
 use cosmic::Element;
-use cosmic::iced::Length;
-use cosmic::widget::{self, settings, text};
+use cosmic::iced::{Alignment, Length};
+use cosmic::widget::{self, button, settings, text};
 
 /// The main content.
 pub fn page(state: &State) -> Element<'_, Message> {
     let mut sections: Vec<Element<'_, Message>> = Vec::new();
-    if let Some(notice) = &state.notice {
-        sections.push(text::heading(notice.as_str()).into());
+    if state.notice.is_some() || state.reload_offered {
+        let mut row = widget::row::with_capacity(2)
+            .push(text::heading(state.notice.as_deref().unwrap_or_default()).width(Length::Fill))
+            .spacing(8)
+            .align_y(Alignment::Center);
+        if state.reload_offered {
+            row = row.push(button::standard("Reload").on_press(Message::Reload));
+        }
+        sections.push(row.into());
     }
     if !state.log.is_empty() {
         sections.push(details::log(state));
