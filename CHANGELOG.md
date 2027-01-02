@@ -8,8 +8,9 @@ Notable changes to this project. The format follows
 
 ### Security
 
-- Update `zbus` to 5.19.1 and 6.9.0, which fix a D-Bus message that could cut the app off from
-  D-Bus (RUSTSEC-2026-0724)
+- Update `zbus` to 5.19.3 and 6.12.0, and `zvariant` to 5.15.3, which fix D-Bus messages that could
+  cut the app off from D-Bus, use up its memory or make it crash, and a deadlock
+  (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752)
 
 ## [0.2.0] - 2026-12-19
 
