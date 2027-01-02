@@ -6,6 +6,11 @@ Notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Update `zbus` to 5.19.1 and 6.9.0, which fix a D-Bus message that could cut the app off from
+  D-Bus (RUSTSEC-2026-0724)
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
